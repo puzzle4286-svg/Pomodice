@@ -307,7 +307,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
         ExpandableWrap(
           label: 'Presets',
           itemExtent: _DurationPill.width,
-          // No pinning: when closed, only the first row shows.
+          selectedIndex: quick.indexOf(_fixedSeconds),
           children: [
             for (final q in quick)
               _DurationPill(
