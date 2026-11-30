@@ -237,11 +237,6 @@ class PresetCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Start ${preset.name}',
-                    icon: const Icon(Icons.play_arrow),
-                    onPressed: onStart,
-                  ),
                   PopupMenuButton<_CardAction>(
                     tooltip: 'More',
                     onSelected: (a) => switch (a) {

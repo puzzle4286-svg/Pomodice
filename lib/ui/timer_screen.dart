@@ -6,6 +6,7 @@ import 'dart:math';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../app/app.dart';
@@ -25,7 +26,14 @@ class TimerScreen extends StatefulWidget {
   State<TimerScreen> createState() => _TimerScreenState();
 }
 
-class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
+class _TimerScreenState extends State<TimerScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  /// Bumped every frame while running, so the ring repaints smoothly
+  /// without rebuilding the whole screen.
+  final _frame = ValueNotifier<int>(0);
+  late final Ticker _frames = createTicker((_) {
+    if (!_run.paused && !_run.finished) _frame.value++;
+  });
   late TimerRun _run;
   Timer? _ticker;
   final _player = AudioPlayer();
@@ -41,6 +49,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
     _run = TimerRun(widget.preset)..start();
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) => _tick());
+    if (!_frames.isActive) _frames.start();
   }
 
   @override
@@ -51,7 +60,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
   void _tick({bool quiet = false}) {
     final done = _run.tick();
     if (done > 0 && !quiet) _alert();
-    if (_run.finished) _ticker?.cancel();
+    if (_run.finished) _stopTicking();
     if (mounted) setState(() {});
   }
 
@@ -72,6 +81,8 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
+    _frames.dispose();
+    _frame.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -82,7 +93,13 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
   void _skip() {
     HapticFeedback.selectionClick();
     setState(_run.skip);
-    if (_run.finished) _ticker?.cancel();
+    if (_run.finished) _stopTicking();
+  }
+
+  void _stopTicking() {
+    _ticker?.cancel();
+    _frames.stop();
+    _frame.value++;
   }
 
   @override
@@ -94,7 +111,7 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
     final size = MediaQuery.sizeOf(context);
     final landscape = size.width > size.height;
 
-    final ring = _Ring(run: _run, color: color);
+    final ring = _Ring(run: _run, color: color, repaint: _frame);
     final info = _Info(run: _run, preset: preset);
     final controls = _Controls(
       run: _run,
@@ -172,10 +189,11 @@ class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
 
 /// Progress ring with the countdown in the middle.
 class _Ring extends StatelessWidget {
-  const _Ring({required this.run, required this.color});
+  const _Ring({required this.run, required this.color, required this.repaint});
 
   final TimerRun run;
   final Color color;
+  final Listenable repaint;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +216,8 @@ class _Ring extends StatelessWidget {
             dimension: d,
             child: CustomPaint(
               painter: _RingPainter(
-                progress: run.progress,
+                run: run,
+                repaint: repaint,
                 color: run.paused ? color.withValues(alpha: 0.5) : color,
                 track: scheme.surfaceContainerHighest,
                 glow: Neon.of(context),
@@ -254,13 +273,15 @@ class _Ring extends StatelessWidget {
 
 class _RingPainter extends CustomPainter {
   _RingPainter({
-    required this.progress,
+    required this.run,
+    required Listenable repaint,
     required this.color,
     required this.track,
     required this.glow,
-  });
+  }) : super(repaint: repaint);
 
-  final double progress;
+  /// Read at paint time, so each frame shows the exact progress.
+  final TimerRun run;
   final Color color;
   final Color track;
   final bool glow;
@@ -280,6 +301,7 @@ class _RingPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke,
     );
+    final progress = run.progress;
     if (progress <= 0) return;
     final sweep = 2 * pi * progress;
     final paint = Paint()
@@ -305,7 +327,7 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.progress != progress ||
+      old.run != run ||
       old.color != color ||
       old.track != track ||
       old.glow != glow;

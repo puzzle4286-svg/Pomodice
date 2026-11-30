@@ -50,7 +50,7 @@ void main() {
 
       expect(find.text('Edit timer'), findsNothing);
       // Start a timer.
-      await tester.tap(find.byTooltip('Start Random focus'));
+      await tester.tap(find.text('Random focus'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Focus'), findsWidgets);
