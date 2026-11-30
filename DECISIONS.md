@@ -28,3 +28,16 @@
 - Phase-end chime only plays while the app is running in the foreground.
   On phones a backgrounded app won't chime until reopened; needs scheduled
   local notifications.
+
+## 2026-11-30 – v0.1.0, first release
+
+- **App ID** `io.github.puzzle4286svg.randoro` (same scheme as Lifestring);
+  fixed forever now that it is released.
+- **Debug builds** install as "Randoro Dev" (`.dev` suffix) with their own
+  data, so testing never touches the released app.
+- **Release signing:** own keystore at `~/.android-keys/randoro/`, read from
+  `android/key.properties` (never committed). Certificate SHA-256:
+  `05:6B:9D:97:C2:92:08:35:DE:60:C4:34:9C:B3:B6:69:74:AE:D8:45:57:B2:20:09:DE:60:A5:74:29:DB:6B:C3`.
+  Losing this key means users must uninstall to update — back it up.
+- **Releases:** split APKs per ABI plus SHA256SUMS.txt on GitHub Releases,
+  installable through Obtainium.
