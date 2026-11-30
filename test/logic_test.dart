@@ -157,5 +157,9 @@ void main() {
     expect(formatTotal(90), '1m 30s');
     expect(formatTotal(2 * 3600 + 42 * 60), '2h 42m');
     expect(formatRange(60, 1200), '1m – 20m');
+    expect(formatHms(3930), '1h 5m 30s');
+    expect(formatHms(7230), '2h 30s');
+    expect(formatRange(6, 585), '6s – 9m 45s');
+    expect(formatRange(7200, 7200), '2h – 2h');
   });
 }

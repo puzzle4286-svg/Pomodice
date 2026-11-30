@@ -37,10 +37,19 @@ String formatTotal(int seconds) {
   return parts.take(3).join(' ');
 }
 
-/// A range in seconds: "5m" or "1m – 20m".
-String formatRange(int low, int high) => low == high
-    ? formatTotal(low)
-    : '${formatTotal(low)} – ${formatTotal(high)}';
+/// Hours, minutes and seconds with unused units left out:
+/// "45s", "20m", "1h 5m 30s", "2h 30s".
+String formatHms(int seconds) {
+  if (seconds <= 0) return '0s';
+  final h = seconds ~/ 3600;
+  final m = (seconds % 3600) ~/ 60;
+  final s = seconds % 60;
+  return [if (h > 0) '${h}h', if (m > 0) '${m}m', if (s > 0) '${s}s'].join(' ');
+}
+
+/// A range in seconds, always both ends: "2h – 2h", "1m – 20m 30s".
+String formatRange(int low, int high) =>
+    '${formatHms(low)} – ${formatHms(high)}';
 
 /// A multiplier without needless decimals: 2, 1.5.
 String formatFactor(double f) =>

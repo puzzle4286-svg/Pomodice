@@ -206,7 +206,7 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
                     Text(
                       _phases.isEmpty
                           ? 'Add a phase to get started.'
-                          : '${_loop ? 'Each round' : 'Total'} ${formatRange(ranges.low, ranges.high)}',
+                          : formatRange(ranges.low, ranges.high),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                         fontFeatures: const [FontFeature.tabularFigures()],

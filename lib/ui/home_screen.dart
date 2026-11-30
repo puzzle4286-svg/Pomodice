@@ -192,9 +192,7 @@ class PresetCard extends StatelessWidget {
         'No phases'
       else
         phaseCount == 1 ? '1 phase' : '$phaseCount phases',
-      if (phaseCount > 0)
-        '${preset.loop ? 'Each round' : 'Total'} ${formatRange(ranges.low, ranges.high)}',
-      preset.loop ? 'Loops' : 'Runs once',
+      if (phaseCount > 0) formatRange(ranges.low, ranges.high),
     ].join(' · ');
 
     return Card(
@@ -210,7 +208,19 @@ class PresetCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  ActivityDot(color: color, size: 14),
+                  Tooltip(
+                    message: preset.loop ? 'Loops' : 'Runs once',
+                    child: Semantics(
+                      label: preset.loop ? 'Loops' : 'Runs once',
+                      excludeSemantics: true,
+                      child: Icon(
+                        preset.loop ? Icons.repeat : Icons.arrow_right_alt,
+                        color: color,
+                        size: 22,
+                        shadows: Neon.textGlow(context, color),
+                      ),
+                    ),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
