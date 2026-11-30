@@ -1,4 +1,4 @@
-package com.brucewayne.randoro
+package com.brucewayne.pomodice
 
 import android.content.Context
 import android.media.AudioAttributes

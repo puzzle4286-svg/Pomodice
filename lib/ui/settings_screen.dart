@@ -219,10 +219,10 @@ class SettingsScreen extends StatelessWidget {
                         : 'No notifications.',
                   NotificationMode.phase =>
                     isMobilePlatform
-                        ? 'Pops up each time a new phase starts while Randoro '
+                        ? 'Pops up each time a new phase starts while Pomodice '
                               'is in the background.'
                         : 'Shows a notification each time a new phase starts '
-                              'while Randoro isn\'t the front window. Progress '
+                              'while Pomodice isn\'t the front window. Progress '
                               '(a live countdown) is phone only.',
                   NotificationMode.progress =>
                     'Always shows the current phase, its countdown and '
@@ -242,7 +242,7 @@ class SettingsScreen extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.verified_user_outlined),
                   title: const Text('Permissions'),
-                  subtitle: const Text('What Randoro needs and why'),
+                  subtitle: const Text('What Pomodice needs and why'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
@@ -256,7 +256,7 @@ class SettingsScreen extends StatelessWidget {
               const ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.info_outline),
-                title: Text('Randoro'),
+                title: Text('Pomodice'),
                 subtitle: Text(
                   'Version 0.1.1\nAll data is stored only on this device.',
                 ),

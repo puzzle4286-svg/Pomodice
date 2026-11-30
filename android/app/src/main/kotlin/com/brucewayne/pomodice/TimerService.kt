@@ -1,4 +1,4 @@
-package com.brucewayne.randoro
+package com.brucewayne.pomodice
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -13,7 +13,7 @@ import android.os.IBinder
 import android.os.PowerManager
 
 /**
- * Keeps Randoro running while a timer runs and the app is in the
+ * Keeps Pomodice running while a timer runs and the app is in the
  * background or the screen is off: a foreground service (with its
  * ongoing notification) stops Android from freezing or killing the
  * process, and a partial wake lock keeps the CPU awake so the Dart timer
@@ -25,7 +25,7 @@ class TimerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Randoro"
+        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Pomodice"
         val text = intent?.getStringExtra(EXTRA_TEXT) ?: ""
         val endsAt = intent?.getLongExtra(EXTRA_ENDS_AT, 0L) ?: 0L
         val mode = intent?.getStringExtra(EXTRA_MODE) ?: "progress"
@@ -51,7 +51,7 @@ class TimerService : Service() {
         }
         if (wakeLock == null) {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Randoro:timer").apply {
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Pomodice:timer").apply {
                 setReferenceCounted(false)
                 acquire(24 * 60 * 60 * 1000L) // safety cap: one day
             }
@@ -93,7 +93,7 @@ class TimerService : Service() {
         if (nm.getNotificationChannel(PHASE_CHANNEL_ID) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(PHASE_CHANNEL_ID, "New phase", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Pops up when a new phase starts. Randoro plays its own sound."
+                    description = "Pops up when a new phase starts. Pomodice plays its own sound."
                     setSound(null, null)
                     enableVibration(false)
                     setShowBadge(false)

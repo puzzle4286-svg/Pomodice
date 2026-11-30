@@ -1,6 +1,6 @@
 // Sound, vibration and the background "running timer" service.
 //
-// On Android these go through MainActivity's "randoro/alerts" channel:
+// On Android these go through MainActivity's "pomodice/alerts" channel:
 // sounds play from a SoundPool on the alarm stream, vibration uses the
 // real vibrator, and a foreground service keeps the timer running in the
 // background or with the screen off. Elsewhere sounds use audioplayers,
@@ -18,7 +18,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../models/preset.dart';
 import 'window.dart';
 
-const _channel = MethodChannel('randoro/alerts');
+const _channel = MethodChannel('pomodice/alerts');
 
 bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -132,7 +132,7 @@ Future<void> requestNotifications() async {
   }
 }
 
-/// Asks to let Randoro run without battery limits.
+/// Asks to let Pomodice run without battery limits.
 Future<void> requestBatteryUnrestricted() async {
   if (!_android) return;
   try {
@@ -233,7 +233,7 @@ class _LinuxNotifier {
     path: DBusObjectPath('/org/freedesktop/Notifications'),
   );
 
-  /// Ids of Randoro's notifications that can still be clicked.
+  /// Ids of Pomodice's notifications that can still be clicked.
   final _ours = <int>{};
   final _tokens = <int, String>{};
   int? _current;
@@ -245,15 +245,15 @@ class _LinuxNotifier {
         'org.freedesktop.Notifications',
         'Notify',
         [
-          const DBusString('Randoro'),
+          const DBusString('Pomodice'),
           const DBusUint32(0), // always a new one, so it pops up
           const DBusString(''), // icon comes from desktop-entry
           DBusString(title),
           DBusString(body),
           DBusArray.string(['default', 'Open']),
           DBusDict.stringVariant({
-            'desktop-entry': const DBusString('com.brucewayne.randoro'),
-            'suppress-sound': const DBusBoolean(true), // Randoro plays its own
+            'desktop-entry': const DBusString('com.brucewayne.pomodice'),
+            'suppress-sound': const DBusBoolean(true), // Pomodice plays its own
           }),
           const DBusInt32(-1),
         ],
@@ -298,8 +298,8 @@ class _PluginNotifier {
             settings: const InitializationSettings(
               macOS: DarwinInitializationSettings(),
               windows: WindowsInitializationSettings(
-                appName: 'Randoro',
-                appUserModelId: 'io.github.puzzle4286svg.randoro',
+                appName: 'Pomodice',
+                appUserModelId: 'io.github.puzzle4286svg.pomodice',
                 guid: '5109a6a6-e99f-49f7-bc39-b5ea66e83d10',
               ),
             ),

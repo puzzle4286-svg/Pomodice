@@ -16,15 +16,15 @@ Future<void> main() async {
   final settings = AppSettings(prefs);
   await setUpWindow(prefs, alwaysOnTop: settings.alwaysOnTop);
   final store = PresetStore(prefs);
-  runApp(RandoroApp(settings: settings, store: store));
-  // Debug builds only: RANDORO_DEBUG_START=<n> opens timer n at launch
+  runApp(PomodiceApp(settings: settings, store: store));
+  // Debug builds only: POMODICE_DEBUG_START=<n> opens timer n at launch
   // (for testing window behaviour without clicking).
   final start = kDebugMode && !kIsWeb
-      ? int.tryParse(Platform.environment['RANDORO_DEBUG_START'] ?? '')
+      ? int.tryParse(Platform.environment['POMODICE_DEBUG_START'] ?? '')
       : null;
   if (start != null && start < store.presets.length) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      RandoroApp.navigator.currentState?.push(
+      PomodiceApp.navigator.currentState?.push(
         MaterialPageRoute(
           builder: (_) => TimerScreen(preset: store.presets[start]),
         ),

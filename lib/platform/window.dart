@@ -31,7 +31,7 @@ const minWindowSize = Size(200, 230);
 /// On Linux the runner (linux/runner/my_application.cc) does the size,
 /// position and minimum itself: GTK needs them before the window exists.
 bool get _linux => defaultTargetPlatform == TargetPlatform.linux;
-const _linuxWindow = MethodChannel('randoro/window');
+const _linuxWindow = MethodChannel('pomodice/window');
 
 /// Call before runApp.
 Future<void> setUpWindow(
@@ -48,7 +48,7 @@ Future<void> setUpWindow(
     final saved = _savedBounds(prefs);
     await windowManager.waitUntilReadyToShow(
       WindowOptions(
-        title: 'Randoro',
+        title: 'Pomodice',
         minimumSize: minWindowSize,
         size: saved?.size ?? const Size(1280, 720),
         center: saved == null,

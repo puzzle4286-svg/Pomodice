@@ -75,7 +75,7 @@ class HomeScreen extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Randoro',
+                                  'Pomodice',
                                   style: theme.textTheme.headlineSmall
                                       ?.copyWith(
                                         color: theme.colorScheme.primary,

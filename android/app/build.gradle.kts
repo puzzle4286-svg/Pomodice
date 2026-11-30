@@ -16,23 +16,25 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "com.brucewayne.randoro"
-    compileSdk = flutter.compileSdkVersion
+    namespace = "com.brucewayne.pomodice"
+    // 37: flutter_local_notifications (desktop notifications) needs it.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
         // Public ID, fixed forever once released (matches Lifestring's scheme).
-        applicationId = "io.github.puzzle4286svg.randoro"
+        applicationId = "io.github.puzzle4286svg.pomodice"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["appLabel"] = "Randoro"
+        manifestPlaceholders["appLabel"] = "Pomodice"
     }
 
     signingConfigs {
@@ -47,11 +49,11 @@ android {
     }
 
     buildTypes {
-        // Debug builds install as a separate app, "Randoro Dev", with its own
+        // Debug builds install as a separate app, "Pomodice Dev", with its own
         // data, so testing never touches the released app.
         debug {
             applicationIdSuffix = ".dev"
-            manifestPlaceholders["appLabel"] = "Randoro Dev"
+            manifestPlaceholders["appLabel"] = "Pomodice Dev"
         }
         release {
             if (keystorePropertiesFile.exists()) {
@@ -71,4 +73,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

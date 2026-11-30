@@ -28,6 +28,29 @@ static gchar* window_state_path() {
                           nullptr);
 }
 
+// The app was called Randoro before. On first start under the new name,
+// copy the old data (timers, settings, window size) across.
+static void migrate_old_data() {
+  g_autofree gchar* dir =
+      g_build_filename(g_get_user_data_dir(), APPLICATION_ID, nullptr);
+  g_autofree gchar* old_dir = g_build_filename(
+      g_get_user_data_dir(), "com.brucewayne.randoro", nullptr);
+  if (g_file_test(dir, G_FILE_TEST_EXISTS) ||
+      !g_file_test(old_dir, G_FILE_TEST_IS_DIR)) {
+    return;
+  }
+  g_mkdir_with_parents(dir, 0700);
+  const char* names[] = {"shared_preferences.json", "window.ini"};
+  for (const char* name : names) {
+    g_autofree gchar* from = g_build_filename(old_dir, name, nullptr);
+    g_autofree gchar* to = g_build_filename(dir, name, nullptr);
+    g_autoptr(GFile) src = g_file_new_for_path(from);
+    g_autoptr(GFile) dst = g_file_new_for_path(to);
+    g_file_copy(src, dst, G_FILE_COPY_NONE, nullptr, nullptr, nullptr,
+                nullptr);
+  }
+}
+
 static void restore_window_state(GtkWindow* window) {
   g_autofree gchar* path = window_state_path();
   g_autoptr(GKeyFile) file = g_key_file_new();
@@ -74,9 +97,9 @@ static gboolean save_window_state(GtkWidget* widget, GdkEvent*, gpointer) {
   return FALSE;  // carry on closing
 }
 
-// "randoro/window" channel. present: bring the window forward, using the
+// "pomodice/window" channel. present: bring the window forward, using the
 // notification's activation token or else the X server's current time, so
-// GNOME gives it focus instead of only saying "Randoro is ready".
+// GNOME gives it focus instead of only saying "Pomodice is ready".
 static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
                              gpointer user_data) {
   GtkWindow* window = GTK_WINDOW(user_data);
@@ -138,11 +161,11 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "Randoro");
+    gtk_header_bar_set_title(header_bar, "Pomodice");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "Randoro");
+    gtk_window_set_title(window, "Pomodice");
   }
 
   if (use_header_bar) {
@@ -152,6 +175,7 @@ static void my_application_activate(GApplication* application) {
     min_side = MAX(min_side, bar_min);
   }
 
+  migrate_old_data();
   restore_window_state(window);
   g_signal_connect(window, "delete-event", G_CALLBACK(save_window_state),
                    nullptr);
@@ -183,7 +207,7 @@ static void my_application_activate(GApplication* application) {
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   self->window_channel = fl_method_channel_new(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)),
-      "randoro/window", FL_METHOD_CODEC(codec));
+      "pomodice/window", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(self->window_channel,
                                             window_method_cb, window, nullptr);
 

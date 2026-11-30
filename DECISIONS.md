@@ -30,11 +30,12 @@
 
 ## 2026-11-30 – v0.1.0, first release
 
-- **App ID** `io.github.puzzle4286svg.randoro` (same scheme as Lifestring);
+- **App ID** `io.github.puzzle4286svg.pomodice` (same scheme as Lifestring);
   fixed forever now that it is released.
-- **Debug builds** install as "Randoro Dev" (`.dev` suffix) with their own
+- **Debug builds** install as "Pomodice Dev" (`.dev` suffix) with their own
   data, so testing never touches the released app.
-- **Release signing:** own keystore at `~/.android-keys/randoro/`, read from
+- **Release signing:** own keystore at `~/.android-keys/randoro/`
+  (kept from before the rename to Pomodice), read from
   `android/key.properties` (never committed). Certificate SHA-256:
   `05:6B:9D:97:C2:92:08:35:DE:60:C4:34:9C:B3:B6:69:74:AE:D8:45:57:B2:20:09:DE:60:A5:74:29:DB:6B:C3`.
   Losing this key means users must uninstall to update — back it up.
@@ -44,7 +45,7 @@
 ## 2026-11-30 – v0.1.1
 
 - **Android alerts are native:** sound via SoundPool and vibration via the
-  Vibrator, both with alarm usage, over a `randoro/alerts` MethodChannel.
+  Vibrator, both with alarm usage, over a `pomodice/alerts` MethodChannel.
   Flutter's haptics were ignored with touch haptics off, and audioplayers
   lost audio focus once the app was cached.
 - **Background runs:** a foreground service (specialUse) with a partial wake
@@ -73,7 +74,7 @@
   clicking a notification brings the window forward where the desktop
   allows it.
 - Desktop notifications via flutter_local_notifications, only while the
-  window isn't in front; silent, since Randoro plays its own sound.
+  window isn't in front; silent, since Pomodice plays its own sound.
   One per new phase. Progress (live countdown and bar) is phone only: on
   desktop its button is greyed out and a stored Progress acts as New
   phase, so a backup from the phone still works.
@@ -86,7 +87,7 @@
   18 tiny -> maximized jumps. Running Dart on its own thread doesn't help;
   the software renderer avoids it but costs ~150 % CPU. Engine code:
   `fl_compositor_opengl.cc`, `fl_compositor_opengl_render`.
-  `RANDORO_DEBUG_START=<n>` (debug builds) opens timer n at launch, for
+  `POMODICE_DEBUG_START=<n>` (debug builds) opens timer n at launch, for
   testing window behaviour.
 - Small windows are laid out small, never scaled: tighter margins, a
   small add button and a slimmer header on home below 360 wide or 400
@@ -98,3 +99,17 @@
   row keeps its empty slots. Smallest window:
   a square app area (Linux: the title bar's own minimum width, about
   208 px; macOS/Windows 200 × 230 including the title bar).
+
+## 2026-11-30 – Renamed to Pomodice
+
+- Everything renamed from Randoro: app name, Dart package, IDs
+  (`io.github.puzzle4286svg.pomodice` on Android, `com.brucewayne.pomodice`
+  on Linux and macOS), channels, repo. This breaks the "fixed forever" app
+  ID above: on Android Pomodice installs as a new app next to Randoro;
+  move timers over with Back up / Restore.
+- Linux copies `~/.local/share/com.brucewayne.randoro` data across on
+  first start. Backups made by Randoro (`randoro-backup`) still restore.
+- The release signing key keeps its old name and path.
+- Android build: compile SDK 37, Android Gradle plugin 9.1.0, Gradle 9.3.1
+  and core library desugaring, all required by flutter_local_notifications
+  23 (added for desktop notifications; the APK hadn't built since).

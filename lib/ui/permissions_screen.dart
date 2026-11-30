@@ -1,4 +1,4 @@
-// What Randoro needs from the phone, whether each is allowed, and why.
+// What Pomodice needs from the phone, whether each is allowed, and why.
 // Tapping one that isn't allowed opens the phone's own dialog or page.
 // Re-checks when you come back from the phone's settings.
 
@@ -128,7 +128,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
                 ? Padding(
                     padding: const EdgeInsets.all(32),
                     child: Text(
-                      'Randoro needs no permissions on this device.',
+                      'Pomodice needs no permissions on this device.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,

@@ -3,11 +3,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:randoro/app/app.dart';
-import 'package:randoro/app/settings.dart';
-import 'package:randoro/data/preset_store.dart';
-import 'package:randoro/models/preset.dart';
-import 'package:randoro/ui/home_screen.dart';
+import 'package:pomodice/app/app.dart';
+import 'package:pomodice/app/settings.dart';
+import 'package:pomodice/data/preset_store.dart';
+import 'package:pomodice/models/preset.dart';
+import 'package:pomodice/ui/home_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures.dart';
@@ -19,7 +19,7 @@ Future<void> pumpApp(WidgetTester tester, Size size) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    RandoroApp(settings: AppSettings(prefs), store: PresetStore(prefs)),
+    PomodiceApp(settings: AppSettings(prefs), store: PresetStore(prefs)),
   );
   await tester.pumpAndSettle();
 }
@@ -134,7 +134,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      RandoroApp(settings: AppSettings(prefs), store: PresetStore(prefs)),
+      PomodiceApp(settings: AppSettings(prefs), store: PresetStore(prefs)),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Random focus'));
@@ -221,7 +221,7 @@ void main() {
       expect(find.text('Break'), findsWidgets);
       await tester.tap(find.text('Stop'));
       await tester.pumpAndSettle();
-      expect(find.text('Randoro'), findsOneWidget);
+      expect(find.text('Pomodice'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -237,7 +237,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      RandoroApp(settings: AppSettings(prefs), store: PresetStore(prefs)),
+      PomodiceApp(settings: AppSettings(prefs), store: PresetStore(prefs)),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Random focus'));
@@ -254,7 +254,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     await pumpApp(tester, const Size(1280, 800));
     final settings = tester
-        .widget<RandoroApp>(find.byType(RandoroApp))
+        .widget<PomodiceApp>(find.byType(PomodiceApp))
         .settings;
     expect(settings.alwaysOnTop, isFalse);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
@@ -285,10 +285,11 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
-      RandoroApp(settings: AppSettings(prefs), store: PresetStore(prefs)),
+      PomodiceApp(settings: AppSettings(prefs), store: PresetStore(prefs)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Pomodice'), findsOneWidget);
+    // The app's title and the timer share the name.
+    expect(find.text('Pomodice'), findsNWidgets(2));
     expect(find.text('Study Timer'), findsOneWidget);
     expect(find.text('2 timers'), findsOneWidget);
   });
@@ -527,7 +528,7 @@ void main() {
     await pumpApp(tester, const Size(390, 844));
     // Fake the Android side.
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('randoro/alerts'),
+      const MethodChannel('pomodice/alerts'),
       (call) async => call.method == 'permissions'
           ? {
               'notifications': false,

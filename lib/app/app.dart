@@ -28,8 +28,8 @@ class AppScope extends InheritedWidget {
       settings != old.settings || store != old.store;
 }
 
-class RandoroApp extends StatelessWidget {
-  const RandoroApp({super.key, required this.settings, required this.store});
+class PomodiceApp extends StatelessWidget {
+  const PomodiceApp({super.key, required this.settings, required this.store});
 
   final AppSettings settings;
   final PresetStore store;
@@ -46,7 +46,7 @@ class RandoroApp extends StatelessWidget {
         builder: (context, _) {
           final filter = styleFilter(settings.style);
           return MaterialApp(
-            title: 'Randoro',
+            title: 'Pomodice',
             debugShowCheckedModeBanner: false,
             theme: buildTheme(
               settings.appearance,

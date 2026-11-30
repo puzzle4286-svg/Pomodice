@@ -8,8 +8,11 @@ import 'package:file_picker/file_picker.dart';
 
 import '../models/preset.dart';
 
-/// Identifies a Randoro backup; never change it.
-const backupFormatName = 'randoro-backup';
+/// Identifies a Pomodice backup; never change it.
+const backupFormatName = 'pomodice-backup';
+
+/// The same format from before the app was renamed (Randoro).
+const _oldFormatName = 'randoro-backup';
 
 /// Version of the file layout. Raise it only for changes older versions
 /// of the app can't read.
@@ -56,13 +59,14 @@ class BackupData {
     } on FormatException {
       throw const BackupFormatException('This is not a JSON file.');
     }
-    if (j is! Map || j['format'] != backupFormatName) {
-      throw const BackupFormatException('This is not a Randoro backup.');
+    if (j is! Map ||
+        (j['format'] != backupFormatName && j['format'] != _oldFormatName)) {
+      throw const BackupFormatException('This is not a Pomodice backup.');
     }
     final version = j['version'];
     if (version is! int || version > backupFormatVersion) {
       throw const BackupFormatException(
-        'This backup was made by a newer version of Randoro. Update the app '
+        'This backup was made by a newer version of Pomodice. Update the app '
         'and try again.',
       );
     }
@@ -97,10 +101,10 @@ class BackupData {
   }
 }
 
-/// "randoro-backup-2026-11-30.json"
+/// "pomodice-backup-2026-11-30.json"
 String backupFileName(DateTime now) {
   String two(int n) => n.toString().padLeft(2, '0');
-  return 'randoro-backup-${now.year}-${two(now.month)}-${two(now.day)}.json';
+  return 'pomodice-backup-${now.year}-${two(now.month)}-${two(now.day)}.json';
 }
 
 /// Where backups are saved and which file is restored. An interface so

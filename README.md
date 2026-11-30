@@ -1,4 +1,4 @@
-# Randoro
+# Pomodice
 
 A random interval timer for desktop and mobile (Flutter, Material 3, house UI guide).
 

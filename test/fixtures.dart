@@ -3,7 +3,7 @@
 
 import 'dart:convert';
 
-import 'package:randoro/models/preset.dart';
+import 'package:pomodice/models/preset.dart';
 
 /// Shared-preferences value for these timers.
 String legacyPresetsJson() =>

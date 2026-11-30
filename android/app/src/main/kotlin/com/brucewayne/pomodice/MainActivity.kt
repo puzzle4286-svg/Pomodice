@@ -1,4 +1,4 @@
-package com.brucewayne.randoro
+package com.brucewayne.pomodice
 
 import android.Manifest
 import android.content.Intent
@@ -22,7 +22,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "randoro/alerts")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pomodice/alerts")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     // Real vibrator: Flutter's HapticFeedback is touch feedback,
@@ -108,7 +108,7 @@ class MainActivity : FlutterActivity() {
             result.success(true)
             return
         }
-        val prefs = getSharedPreferences("randoro_native", MODE_PRIVATE)
+        val prefs = getSharedPreferences("pomodice_native", MODE_PRIVATE)
         val asked = prefs.getBoolean("askedNotifications", false)
         if (asked && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
             openNotificationSettings()
@@ -146,7 +146,7 @@ class MainActivity : FlutterActivity() {
     private fun askForNotifications() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
-        val prefs = getSharedPreferences("randoro_native", MODE_PRIVATE)
+        val prefs = getSharedPreferences("pomodice_native", MODE_PRIVATE)
         if (prefs.getBoolean("askedNotifications", false)) return
         prefs.edit().putBoolean("askedNotifications", true).apply()
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)

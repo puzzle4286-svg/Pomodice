@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:randoro/app/settings.dart';
-import 'package:randoro/data/backup.dart';
-import 'package:randoro/data/preset_store.dart';
-import 'package:randoro/models/preset.dart';
+import 'package:pomodice/app/settings.dart';
+import 'package:pomodice/data/backup.dart';
+import 'package:pomodice/data/preset_store.dart';
+import 'package:pomodice/models/preset.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -40,7 +40,7 @@ void main() {
     expect(settings.soundTiming, AlertTiming.end); // the default again
   });
 
-  test('rejects files that are not Randoro backups', () {
+  test('rejects files that are not Pomodice backups', () {
     Uint8List b(String s) => utf8.encode(s);
     String? error(String s) {
       try {
@@ -52,13 +52,13 @@ void main() {
     }
 
     expect(error('not json'), contains('not a JSON'));
-    expect(error('{"format":"other"}'), contains('not a Randoro'));
+    expect(error('{"format":"other"}'), contains('not a Pomodice'));
     expect(
-      error('{"format":"randoro-backup","version":99,"presets":[]}'),
+      error('{"format":"pomodice-backup","version":99,"presets":[]}'),
       contains('newer version'),
     );
     expect(
-      error('{"format":"randoro-backup","version":1,"presets":[1]}'),
+      error('{"format":"pomodice-backup","version":1,"presets":[1]}'),
       contains('broken'),
     );
   });
@@ -76,7 +76,7 @@ void main() {
   test('file name has the date', () {
     expect(
       backupFileName(DateTime(2026, 3, 4)),
-      'randoro-backup-2026-03-04.json',
+      'pomodice-backup-2026-03-04.json',
     );
   });
 }

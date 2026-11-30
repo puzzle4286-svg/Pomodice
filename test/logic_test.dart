@@ -1,10 +1,10 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:randoro/engine/timer_run.dart';
-import 'package:randoro/models/dice.dart';
-import 'package:randoro/models/preset.dart';
-import 'package:randoro/util/format.dart';
+import 'package:pomodice/engine/timer_run.dart';
+import 'package:pomodice/models/dice.dart';
+import 'package:pomodice/models/preset.dart';
+import 'package:pomodice/util/format.dart';
 
 void main() {
   group('DiceExpr', () {
