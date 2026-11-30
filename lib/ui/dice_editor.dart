@@ -1,6 +1,6 @@
 // Builds a dice expression like "2d20 + 1d5 + 3".
 //
-// Quick buttons (Range, d20 … d4) add a die; tapping the same one again
+// Quick buttons (Custom, d20 … d4) add a die; tapping the same one again
 // adds another of it (d20 → 2d20). Each row can be tuned by hand: how
 // many, and the lowest/highest face (so "5–20" works too). A live chart
 // shows how likely each total is, so the bell curve of several dice is
@@ -113,16 +113,20 @@ class _DiceExprEditorState extends State<DiceExprEditor> {
     final scheme = theme.colorScheme;
     final expr = _expr;
     final fmt = widget.formatValue ?? (v) => '$v';
+    // Every adder is as wide as "Custom" needs at the current text size,
+    // so the label never gets squeezed and the rows still line up.
+    final dieWidth = _DieButton.widthFor(context, 'Custom');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ExpandableWrap(
           label: 'Add dice',
-          itemExtent: _DieButton.width,
+          itemExtent: dieWidth,
           children: [
             _DieButton(
-              label: 'Range',
+              width: dieWidth,
+              label: 'Custom',
               tooltip: 'Add a custom range, e.g. 5–20',
               onPressed: () {
                 HapticFeedback.selectionClick();
@@ -132,6 +136,7 @@ class _DiceExprEditorState extends State<DiceExprEditor> {
             ),
             for (final s in _quickDice)
               _DieButton(
+                width: dieWidth,
                 label: 'd$s',
                 tooltip: 'Add a $s-sided die',
                 onPressed: () => _addDie(s),
@@ -424,12 +429,27 @@ class _BarsPainter extends CustomPainter {
 /// "+" in the accent colour, all the same width so rows line up.
 class _DieButton extends StatelessWidget {
   const _DieButton({
+    required this.width,
     required this.label,
     required this.tooltip,
     required this.onPressed,
   });
 
-  static const double width = 84;
+  /// Width that fits [label] with the "+" icon and comfortable padding.
+  static double widthFor(BuildContext context, String label) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: Theme.of(context).textTheme.labelLarge,
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    // icon 18 + gap 4 + 12 padding each side
+    return (painter.width + 18 + 4 + 24).ceilToDouble();
+  }
+
+  final double width;
 
   final String label;
   final String tooltip;

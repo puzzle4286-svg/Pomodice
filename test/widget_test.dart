@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:randoro/app/app.dart';
 import 'package:randoro/app/settings.dart';
 import 'package:randoro/data/preset_store.dart';
+import 'package:randoro/models/preset.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> pumpApp(WidgetTester tester, Size size) async {
@@ -45,6 +46,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Multiply'));
       await tester.pumpAndSettle();
+      // Content stays at the top whatever the type.
+      await tester.drag(
+        find.byType(SingleChildScrollView).last,
+        const Offset(0, 2000),
+      );
+      await tester.pumpAndSettle();
+      final top = tester.getTopLeft(find.byType(SegmentedButton<PhaseKind>)).dy;
+      for (final kind in ['Fixed', 'Random', 'Multiply']) {
+        await tester.tap(find.text(kind).first);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(find.byType(SegmentedButton<PhaseKind>)).dy,
+          top,
+        );
+      }
       await tester.pageBack(); // back = cancel
       await tester.pumpAndSettle();
       expect(find.text('Edit timer'), findsOneWidget);

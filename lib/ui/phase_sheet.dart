@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../models/preset.dart';
 import '../util/format.dart';
 import 'dice_editor.dart';
+import 'expandable_wrap.dart';
 import 'home_screen.dart' show contentMaxWidth, phaseIcon;
 
 /// What the page returns: a phase to save, or a request to delete.
@@ -106,7 +107,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
     switch (_kind) {
       case PhaseKind.fixed:
         final s = _fixedSeconds;
-        if (s <= 0) return (null, 'Set a length longer than 0.');
+        if (s <= 0) return (null, 'Set a duration longer than 0.');
         return (FixedPhase(label: label, seconds: s), null);
       case PhaseKind.random:
         if (!_randomDice.isValid) {
@@ -168,7 +169,9 @@ class _PhaseSheetState extends State<_PhaseSheet> {
         ],
       ),
       body: SafeArea(
-        child: Center(
+        // Top-aligned: short types (Fixed) must not float to the middle.
+        child: Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: contentMaxWidth),
             child: SingleChildScrollView(
@@ -284,12 +287,12 @@ class _PhaseSheetState extends State<_PhaseSheet> {
       });
     }
 
-    const quick = [60, 300, 600, 900, 1500, 1800, 3600];
+    const quick = [3600, 1800, 1500, 900, 600, 300, 60];
     return Column(
       key: const ValueKey('fixed'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Length', style: theme.textTheme.labelLarge),
+        Text('Duration', style: theme.textTheme.labelLarge),
         const SizedBox(height: 8),
         Row(
           children: [
@@ -300,16 +303,17 @@ class _PhaseSheetState extends State<_PhaseSheet> {
             field(_s, 'Seconds'),
           ],
         ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        const SizedBox(height: 8),
+        ExpandableWrap(
+          label: 'Presets',
+          itemExtent: _DurationPill.width,
+          // No pinning: when closed, only the first row shows.
           children: [
             for (final q in quick)
-              ChoiceChip(
-                label: Text(formatTotal(q)),
+              _DurationPill(
+                label: formatTotal(q),
                 selected: _fixedSeconds == q,
-                onSelected: (_) => set(q),
+                onPressed: () => set(q),
               ),
           ],
         ),
@@ -405,4 +409,63 @@ class _PhaseSheetState extends State<_PhaseSheet> {
         ),
     ],
   );
+}
+
+/// A quick duration option: same chip shape as the dice adders, filled
+/// when it matches the entered duration.
+class _DurationPill extends StatelessWidget {
+  const _DurationPill({
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  static const double width = 72;
+
+  final String label;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        color: selected ? scheme.secondaryContainer : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(
+            color: selected ? scheme.secondaryContainer : scheme.outlineVariant,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: SizedBox(
+            width: width,
+            height: 32,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: selected
+                        ? scheme.onSecondaryContainer
+                        : scheme.onSurface,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
