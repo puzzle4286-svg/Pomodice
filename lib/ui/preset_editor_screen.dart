@@ -1,5 +1,6 @@
 // Full-page editor for a timer: name, colour, loop, and its phases
-// (tap to edit · swipe right to duplicate, left to delete). Returns the saved preset, or null.
+// (tap or long-press to edit, swipe right to duplicate, left to delete).
+// Returns the saved preset, or null.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,8 +11,12 @@ import '../models/dice.dart';
 import '../models/preset.dart';
 import '../util/format.dart';
 import 'home_screen.dart' show contentMaxWidth, phaseIcon;
+import 'expandable_wrap.dart';
 import 'phase_sheet.dart';
 import 'swipe_actions.dart';
+
+/// Colours a timer can have: the same pool as the theme accent picker.
+final List<int> timerColors = [for (final a in AccentPalette.values) a.seed];
 
 class PresetEditorScreen extends StatefulWidget {
   const PresetEditorScreen({super.key, this.initial});
@@ -31,9 +36,9 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
 
   int _nextColor() {
     final used = {for (final p in AppScope.of(context).store.presets) p.color};
-    return contentColors.firstWhere(
+    return timerColors.firstWhere(
       (c) => !used.contains(c),
-      orElse: () => contentColors.first,
+      orElse: () => timerColors.first,
     );
   }
 
@@ -69,7 +74,7 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
   }
 
   Future<void> _editPhase(int? index) async {
-    final r = await showPhaseSheet(
+    final r = await showPhaseEditor(
       context,
       initial: index == null ? null : _phases[index],
       color: Color(_color),
@@ -164,13 +169,12 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
                       onChanged: (_) => _dirty = true,
                     ),
                     const SizedBox(height: 8),
-                    Text('Colour', style: theme.textTheme.labelLarge),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                    ExpandableWrap(
+                      label: 'Colour',
+                      itemExtent: 40,
+                      selectedIndex: timerColors.indexOf(_color),
                       children: [
-                        for (final c in contentColors)
+                        for (final c in timerColors)
                           _Swatch(
                             color: c,
                             selected: c == _color,
@@ -202,7 +206,7 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
                     Text(
                       _phases.isEmpty
                           ? 'Add a phase to get started.'
-                          : '${_loop ? 'Each round' : 'Total'} ${formatRange(ranges.low, ranges.high)} · tap to edit · swipe right to duplicate, left to delete',
+                          : '${_loop ? 'Each round' : 'Total'} ${formatRange(ranges.low, ranges.high)}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                         fontFeatures: const [FontFeature.tabularFigures()],

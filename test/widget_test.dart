@@ -6,7 +6,7 @@ import 'package:randoro/data/preset_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> pumpApp(WidgetTester tester, Size size) async {
-  SharedPreferences.setMockInitialValues({'ui.hint.home-gestures': true});
+  SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -34,6 +34,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Edit phase'), findsOneWidget);
       expect(find.textContaining('2d20 + 1d5'), findsWidgets);
+      expect(find.text('d100'), findsNothing);
+      expect(find.text('Plus a flat number'), findsNothing);
       await tester.ensureVisible(find.text('d20'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('d20'));
@@ -43,8 +45,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Multiply'));
       await tester.pumpAndSettle();
-      await tester.tapAt(const Offset(5, 5)); // dismiss = cancel
+      await tester.pageBack(); // back = cancel
       await tester.pumpAndSettle();
+      expect(find.text('Edit timer'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
 

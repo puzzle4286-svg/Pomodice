@@ -88,7 +88,7 @@ class PresetStore extends ChangeNotifier {
     Preset(
       id: Preset.newId(),
       name: 'Random focus',
-      color: 0xFF2196F3,
+      color: 0xFF1E88E5,
       loop: true,
       phases: const [
         RandomPhase(
@@ -101,7 +101,7 @@ class PresetStore extends ChangeNotifier {
     Preset(
       id: Preset.newId(),
       name: 'Dice drill',
-      color: 0xFFFF9800,
+      color: 0xFFF4511E,
       loop: false,
       phases: const [
         RandomPhase(

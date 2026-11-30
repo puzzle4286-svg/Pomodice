@@ -18,25 +18,8 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scope = AppScope.of(context);
-    final store = scope.store;
+    final store = AppScope.of(context).store;
     final theme = Theme.of(context);
-    if (store.presets.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!context.mounted || !scope.settings.takeHint('home-gestures')) {
-          return;
-        }
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            duration: Duration(seconds: 6),
-            content: Text(
-              'Tap a timer to start it, long-press to edit. '
-              'Swipe right to duplicate, left to delete.',
-            ),
-          ),
-        );
-      });
-    }
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openEditor(context, null),

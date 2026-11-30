@@ -1,7 +1,5 @@
-// Bottom sheet to create or edit one phase. Keeps a draft per type, so
+// Page to create or edit one phase. Keeps a draft per type, so
 // switching between Fixed, Random and Multiply loses nothing.
-
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,22 +7,21 @@ import 'package:flutter/services.dart';
 import '../models/preset.dart';
 import '../util/format.dart';
 import 'dice_editor.dart';
-import 'home_screen.dart' show phaseIcon;
+import 'home_screen.dart' show contentMaxWidth, phaseIcon;
 
-/// What the sheet returns: a phase to save, or a request to delete.
+/// What the page returns: a phase to save, or a request to delete.
 typedef PhaseSheetResult = ({Phase? phase, bool delete});
 
-Future<PhaseSheetResult?> showPhaseSheet(
+Future<PhaseSheetResult?> showPhaseEditor(
   BuildContext context, {
   Phase? initial,
   required Color color,
   required bool hasPrevious,
-}) => showModalBottomSheet<PhaseSheetResult>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  builder: (_) =>
-      _PhaseSheet(initial: initial, color: color, hasPrevious: hasPrevious),
+}) => Navigator.of(context).push<PhaseSheetResult>(
+  MaterialPageRoute(
+    builder: (_) =>
+        _PhaseSheet(initial: initial, color: color, hasPrevious: hasPrevious),
+  ),
 );
 
 class _PhaseSheet extends StatefulWidget {
@@ -158,92 +155,103 @@ class _PhaseSheetState extends State<_PhaseSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final media = MediaQuery.of(context);
-    final bottom = max(media.viewInsets.bottom, media.viewPadding.bottom) + 16;
     final editing = widget.initial != null;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, bottom),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              editing ? 'Edit phase' : 'Add phase',
-              style: theme.textTheme.titleLarge,
-            ),
-            const SizedBox(height: 16),
-            SegmentedButton<PhaseKind>(
-              showSelectedIcon: false,
-              segments: [
-                for (final k in PhaseKind.values)
-                  ButtonSegment(
-                    value: k,
-                    icon: Icon(phaseIcon(k)),
-                    label: Text(phaseKindLabel(k)),
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(editing ? 'Edit phase' : 'Add phase'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FilledButton(onPressed: _save, child: const Text('Save')),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: contentMaxWidth),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SegmentedButton<PhaseKind>(
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final k in PhaseKind.values)
+                        ButtonSegment(
+                          value: k,
+                          icon: Icon(phaseIcon(k)),
+                          label: Text(phaseKindLabel(k)),
+                        ),
+                    ],
+                    selected: {_kind},
+                    onSelectionChanged: (s) {
+                      HapticFeedback.selectionClick();
+                      setState(() => _kind = s.first);
+                    },
                   ),
-              ],
-              selected: {_kind},
-              onSelectionChanged: (s) {
-                HapticFeedback.selectionClick();
-                setState(() => _kind = s.first);
-              },
-            ),
-            const SizedBox(height: 8),
-            Text(
-              switch (_kind) {
-                PhaseKind.fixed => 'Always the same length.',
-                PhaseKind.random =>
-                  'A new length is rolled each time this phase starts.',
-                PhaseKind.multiply =>
-                  'Takes the length of the phase before and multiplies it.',
-              },
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+                  const SizedBox(height: 8),
+                  Text(
+                    switch (_kind) {
+                      PhaseKind.fixed => 'Always the same length.',
+                      PhaseKind.random =>
+                        'A new length is rolled each time this phase starts.',
+                      PhaseKind.multiply =>
+                        'Takes the length of the phase before and multiplies it.',
+                    },
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (_kind == PhaseKind.multiply && !widget.hasPrevious) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'There is no phase before this one in the first round, so it will last 1 second there.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _label,
+                    maxLength: 30,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'Name (optional)',
+                      hintText: 'e.g. Focus',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    alignment: Alignment.topCenter,
+                    child: switch (_kind) {
+                      PhaseKind.fixed => _fixedEditor(theme),
+                      PhaseKind.random => _randomEditor(theme),
+                      PhaseKind.multiply => _multiplyEditor(theme),
+                    },
+                  ),
+                  if (editing) ...[
+                    const SizedBox(height: 32),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: scheme.error,
+                      ),
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Delete phase'),
+                      onPressed: () =>
+                          Navigator.pop(context, (phase: null, delete: true)),
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (_kind == PhaseKind.multiply && !widget.hasPrevious) ...[
-              const SizedBox(height: 4),
-              Text(
-                'There is no phase before this one in the first round, so it will last 1 second there.',
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
-              ),
-            ],
-            const SizedBox(height: 16),
-            TextField(
-              controller: _label,
-              maxLength: 30,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Name (optional)',
-                hintText: 'e.g. Focus',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 8),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOut,
-              alignment: Alignment.topCenter,
-              child: switch (_kind) {
-                PhaseKind.fixed => _fixedEditor(theme),
-                PhaseKind.random => _randomEditor(theme),
-                PhaseKind.multiply => _multiplyEditor(theme),
-              },
-            ),
-            const SizedBox(height: 24),
-            FilledButton(onPressed: _save, child: const Text('Save')),
-            if (editing) ...[
-              const SizedBox(height: 8),
-              TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: scheme.error),
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Delete phase'),
-                onPressed: () =>
-                    Navigator.pop(context, (phase: null, delete: true)),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -352,8 +360,8 @@ class _PhaseSheetState extends State<_PhaseSheet> {
         segments: const [
           ButtonSegment(
             value: false,
-            icon: Icon(Icons.pin_outlined),
-            label: Text('Set number'),
+            icon: Icon(Icons.timer_outlined),
+            label: Text('Fixed'),
           ),
           ButtonSegment(
             value: true,

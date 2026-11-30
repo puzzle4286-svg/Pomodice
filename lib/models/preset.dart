@@ -231,7 +231,7 @@ class Preset {
   const Preset({
     required this.id,
     required this.name,
-    this.color = 0xFF4CAF50,
+    this.color = 0xFF00897B,
     this.loop = true,
     this.phases = const [],
   });
@@ -269,7 +269,7 @@ class Preset {
   factory Preset.fromJson(Map<String, dynamic> j) => Preset(
     id: j['id'] as String,
     name: j['name'] as String? ?? 'Timer',
-    color: (j['color'] as num?)?.toInt() ?? 0xFF4CAF50,
+    color: (j['color'] as num?)?.toInt() ?? 0xFF00897B,
     loop: j['loop'] as bool? ?? true,
     phases: [
       for (final p in (j['phases'] as List? ?? const []))

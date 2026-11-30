@@ -1,6 +1,6 @@
 // Builds a dice expression like "2d20 + 1d5 + 3".
 //
-// Quick dice buttons (d4 … d100) add a die; tapping the same one again
+// Quick buttons (Range, d20 … d4) add a die; tapping the same one again
 // adds another of it (d20 → 2d20). Each row can be tuned by hand: how
 // many, and the lowest/highest face (so "5–20" works too). A live chart
 // shows how likely each total is, so the bell curve of several dice is
@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 
 import '../models/dice.dart';
 import '../models/preset.dart';
+import 'expandable_wrap.dart';
 
 class DiceExprEditor extends StatefulWidget {
   const DiceExprEditor({
@@ -65,9 +66,10 @@ class _Row {
 
 class _DiceExprEditorState extends State<DiceExprEditor> {
   late final List<_Row> _rows = [for (final t in widget.initial.terms) _Row(t)];
-  late int _bonus = widget.initial.bonus;
+  // No control for it any more; kept so older presets keep their value.
+  late final int _bonus = widget.initial.bonus;
 
-  static const _quickDice = [4, 6, 8, 10, 12, 20, 100];
+  static const _quickDice = [20, 12, 10, 8, 6, 4];
 
   @override
   void dispose() {
@@ -115,28 +117,25 @@ class _DiceExprEditorState extends State<DiceExprEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Add dice', style: theme.textTheme.labelLarge),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        ExpandableWrap(
+          label: 'Add dice',
+          itemExtent: _DieButton.width,
           children: [
-            for (final s in _quickDice)
-              ActionChip(
-                avatar: const Icon(Icons.add, size: 16),
-                label: Text('d$s'),
-                tooltip: 'Add a $s-sided die',
-                onPressed: () => _addDie(s),
-              ),
-            ActionChip(
-              avatar: const Icon(Icons.add, size: 16),
-              label: const Text('Range'),
+            _DieButton(
+              label: 'Range',
               tooltip: 'Add a custom range, e.g. 5–20',
               onPressed: () {
+                HapticFeedback.selectionClick();
                 _rows.add(_Row(const DiceTerm(count: 1, min: 1, max: 10)));
                 _changed();
               },
             ),
+            for (final s in _quickDice)
+              _DieButton(
+                label: 'd$s',
+                tooltip: 'Add a $s-sided die',
+                onPressed: () => _addDie(s),
+              ),
           ],
         ),
         const SizedBox(height: 16),
@@ -156,28 +155,7 @@ class _DiceExprEditorState extends State<DiceExprEditor> {
           ),
           const SizedBox(height: 8),
         ],
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Plus a flat number',
-                style: theme.textTheme.labelLarge,
-              ),
-            ),
-            _Stepper(
-              value: _bonus,
-              min: -999,
-              max: 999,
-              label: _bonus >= 0 ? '+$_bonus' : '−${-_bonus}',
-              semantics: 'Flat bonus',
-              onChanged: (v) {
-                _bonus = v;
-                _changed();
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
         if (expr != null)
           _Preview(
             expr: expr,
@@ -440,4 +418,62 @@ class _BarsPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BarsPainter old) =>
       old.bars != bars || old.color != color || old.track != track;
+}
+
+/// One "add" option in the dice chooser: a chip-style button with a
+/// "+" in the accent colour, all the same width so rows line up.
+class _DieButton extends StatelessWidget {
+  const _DieButton({
+    required this.label,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  static const double width = 84;
+
+  final String label;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        excludeSemantics: true,
+        child: Material(
+          type: MaterialType.transparency,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: BorderSide(color: scheme.outlineVariant),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: SizedBox(
+              width: width,
+              height: 32,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.add, size: 18, color: scheme.primary),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label, style: theme.textTheme.labelLarge),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
