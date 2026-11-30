@@ -1,5 +1,5 @@
 // Full-page editor for a timer: name, colour, loop, and its phases
-// (tap to edit, drag to rearrange). Returns the saved preset, or null.
+// (tap to edit · swipe right to duplicate, left to delete). Returns the saved preset, or null.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +11,7 @@ import '../models/preset.dart';
 import '../util/format.dart';
 import 'home_screen.dart' show contentMaxWidth, phaseIcon;
 import 'phase_sheet.dart';
+import 'swipe_actions.dart';
 
 class PresetEditorScreen extends StatefulWidget {
   const PresetEditorScreen({super.key, this.initial});
@@ -201,7 +202,7 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
                     Text(
                       _phases.isEmpty
                           ? 'Add a phase to get started.'
-                          : '${_loop ? 'Each round' : 'Total'} ${formatRange(ranges.low, ranges.high)} · tap to edit, drag to rearrange',
+                          : '${_loop ? 'Each round' : 'Total'} ${formatRange(ranges.low, ranges.high)} · tap to edit · swipe right to duplicate, left to delete',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -218,70 +219,77 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
                   final p = _phases[i];
                   final r = ranges.phases[i];
                   final orphan = p is MultiplyPhase && i == 0;
-                  return Padding(
+                  return SwipeActions(
                     key: ObjectKey(p),
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(4),
-                        onTap: () => _editPhase(i),
-                        child: EntryStrip(
-                          color: color,
-                          padding: const EdgeInsets.fromLTRB(12, 6, 0, 6),
-                          child: Row(
-                            children: [
-                              Icon(phaseIcon(p.kind), size: 20),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      p.label.isEmpty
-                                          ? '${phaseKindLabel(p.kind)} phase'
-                                          : p.label,
-                                      style: theme.textTheme.titleSmall,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    Text(
-                                      orphan
-                                          ? '${phaseSummary(p)} · needs a phase before it${_loop ? ' (1s in round 1)' : ''}'
-                                          : '${phaseSummary(p)} · ${formatRange(r.low, r.high)}',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: orphan
-                                                ? scheme.error
-                                                : scheme.onSurfaceVariant,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Duplicate',
-                                icon: const Icon(Icons.copy_outlined, size: 20),
-                                onPressed: () => _touch(
-                                  () => _phases.insert(
-                                    i + 1,
-                                    Phase.fromJson(p.toJson()),
+                    margin: const EdgeInsets.only(bottom: 6),
+                    radius: 4,
+                    onDuplicate: () => _touch(
+                      () => _phases.insert(i + 1, Phase.fromJson(p.toJson())),
+                    ),
+                    confirmDelete: () => confirmDeleteDialog(
+                      context,
+                      title: p.label.isEmpty
+                          ? 'Delete this phase?'
+                          : 'Delete ${p.label}?',
+                      message: 'The phase will be removed from this timer.',
+                    ),
+                    onDelete: () => _touch(() => _phases.removeAt(i)),
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(4),
+                          onTap: () => _editPhase(i),
+                          onLongPress: () => _editPhase(i),
+                          child: EntryStrip(
+                            color: color,
+                            padding: const EdgeInsets.fromLTRB(12, 6, 0, 6),
+                            child: Row(
+                              children: [
+                                Icon(phaseIcon(p.kind), size: 20),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        p.label.isEmpty
+                                            ? '${phaseKindLabel(p.kind)} phase'
+                                            : p.label,
+                                        style: theme.textTheme.titleSmall,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        orphan
+                                            ? '${phaseSummary(p)} · needs a phase before it${_loop ? ' (1s in round 1)' : ''}'
+                                            : '${phaseSummary(p)} · ${formatRange(r.low, r.high)}',
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: orphan
+                                                  ? scheme.error
+                                                  : scheme.onSurfaceVariant,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                              ReorderableDragStartListener(
-                                index: i,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(8),
-                                  child: Icon(
-                                    Icons.drag_indicator,
-                                    color: scheme.onSurfaceVariant,
+                                ReorderableDragStartListener(
+                                  index: i,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Icon(
+                                      Icons.drag_indicator,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),

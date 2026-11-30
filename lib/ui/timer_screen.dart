@@ -479,11 +479,10 @@ class _Controls extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(minimumSize: tall),
+          child: _SideButton(
+            icon: Icons.stop,
+            label: 'Stop',
             onPressed: onStop,
-            icon: const Icon(Icons.stop),
-            label: const Text('Stop'),
           ),
         ),
         const SizedBox(width: 8),
@@ -498,14 +497,51 @@ class _Controls extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(minimumSize: tall),
+          child: _SideButton(
+            icon: Icons.skip_next,
+            label: 'Skip',
             onPressed: onSkip,
-            icon: const Icon(Icons.skip_next),
-            label: const Text('Skip'),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Narrow outlined button with the icon above its label, so the text
+/// always fits beside the wide Pause button.
+class _SideButton extends StatelessWidget {
+  const _SideButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(56),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      ),
+      onPressed: onPressed,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 20),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.fade,
+            softWrap: false,
+          ),
+        ],
+      ),
     );
   }
 }

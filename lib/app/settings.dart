@@ -66,6 +66,14 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// True the first time a one-time hint [id] is asked for, then never again.
+  bool takeHint(String id) {
+    final key = 'ui.hint.$id';
+    if (_prefs.getBool(key) ?? false) return false;
+    _prefs.setBool(key, true);
+    return true;
+  }
+
   set vibrate(bool v) {
     _vibrate = v;
     _prefs.setBool('vibrate', v);

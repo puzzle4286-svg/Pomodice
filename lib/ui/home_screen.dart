@@ -7,6 +7,7 @@ import '../models/preset.dart';
 import '../util/format.dart';
 import 'preset_editor_screen.dart';
 import 'settings_screen.dart';
+import 'swipe_actions.dart';
 import 'timer_screen.dart';
 
 /// Widest the content column gets on desktop.
@@ -17,8 +18,25 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = AppScope.of(context).store;
+    final scope = AppScope.of(context);
+    final store = scope.store;
     final theme = Theme.of(context);
+    if (store.presets.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted || !scope.settings.takeHint('home-gestures')) {
+          return;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            duration: Duration(seconds: 6),
+            content: Text(
+              'Tap a timer to start it, long-press to edit. '
+              'Swipe right to duplicate, left to delete.',
+            ),
+          ),
+        );
+      });
+    }
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openEditor(context, null),
@@ -98,15 +116,30 @@ class HomeScreen extends StatelessWidget {
                               padding: const EdgeInsets.only(bottom: 96),
                               itemCount: presets.length,
                               onReorderItem: store.reorder,
-                              itemBuilder: (context, i) => PresetCard(
-                                key: ValueKey(presets[i].id),
-                                preset: presets[i],
-                                index: i,
-                                onStart: () => _start(context, presets[i]),
-                                onEdit: () => _openEditor(context, presets[i]),
-                                onDuplicate: () => store.duplicate(presets[i]),
-                                onDelete: () => _delete(context, presets[i], i),
-                              ),
+                              itemBuilder: (context, i) {
+                                final p = presets[i];
+                                return SwipeActions(
+                                  key: ValueKey(p.id),
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 6,
+                                  ),
+                                  onDuplicate: () => store.duplicate(p),
+                                  confirmDelete: () => confirmDeleteDialog(
+                                    context,
+                                    title: 'Delete ${p.name}?',
+                                    message:
+                                        'The timer and all its phases will be removed.',
+                                  ),
+                                  onDelete: () => store.delete(p.id),
+                                  child: PresetCard(
+                                    preset: p,
+                                    index: i,
+                                    onStart: () => _start(context, p),
+                                    onEdit: () => _openEditor(context, p),
+                                  ),
+                                );
+                              },
                             ),
                     ),
                   ],
@@ -148,37 +181,7 @@ class HomeScreen extends StatelessWidget {
       );
     }
   }
-
-  Future<void> _delete(BuildContext context, Preset p, int index) async {
-    final store = AppScope.of(context).store;
-    final scheme = Theme.of(context).colorScheme;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text('Delete ${p.name}?'),
-        content: const Text('The timer and all its phases will be removed.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: scheme.error,
-              foregroundColor: scheme.onError,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) await store.delete(p.id);
-  }
 }
-
-enum _CardAction { edit, duplicate, delete }
 
 class PresetCard extends StatelessWidget {
   const PresetCard({
@@ -187,16 +190,12 @@ class PresetCard extends StatelessWidget {
     required this.index,
     required this.onStart,
     required this.onEdit,
-    required this.onDuplicate,
-    required this.onDelete,
   });
 
   final Preset preset;
   final int index;
   final VoidCallback onStart;
   final VoidCallback onEdit;
-  final VoidCallback onDuplicate;
-  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -236,43 +235,6 @@ class PresetCard extends StatelessWidget {
                       style: theme.textTheme.titleMedium,
                       overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  PopupMenuButton<_CardAction>(
-                    tooltip: 'More',
-                    onSelected: (a) => switch (a) {
-                      _CardAction.edit => onEdit(),
-                      _CardAction.duplicate => onDuplicate(),
-                      _CardAction.delete => onDelete(),
-                    },
-                    itemBuilder: (context) => [
-                      const PopupMenuItem(
-                        value: _CardAction.edit,
-                        child: ListTile(
-                          leading: Icon(Icons.edit_outlined),
-                          title: Text('Edit'),
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: _CardAction.duplicate,
-                        child: ListTile(
-                          leading: Icon(Icons.copy_outlined),
-                          title: Text('Duplicate'),
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: _CardAction.delete,
-                        child: ListTile(
-                          leading: Icon(
-                            Icons.delete_outline,
-                            color: scheme.error,
-                          ),
-                          title: Text(
-                            'Delete',
-                            style: TextStyle(color: scheme.error),
-                          ),
-                        ),
-                      ),
-                    ],
                   ),
                   ReorderableDragStartListener(
                     index: index,

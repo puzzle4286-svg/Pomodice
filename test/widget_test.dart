@@ -6,7 +6,7 @@ import 'package:randoro/data/preset_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> pumpApp(WidgetTester tester, Size size) async {
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues({'ui.hint.home-gestures': true});
   final prefs = await SharedPreferences.getInstance();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -67,6 +67,41 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('swipe duplicates and deletes timers and phases', (tester) async {
+    await pumpApp(tester, const Size(390, 844));
+    // Right: duplicate.
+    await tester.drag(find.text('Random focus'), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Random focus copy'), findsOneWidget);
+    // Left: asks first; Cancel keeps it.
+    await tester.drag(find.text('Random focus copy'), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Random focus copy?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Random focus copy'), findsOneWidget);
+    await tester.drag(find.text('Random focus copy'), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Random focus copy'), findsNothing);
+    expect(find.byType(PopupMenuButton), findsNothing);
+
+    // Phases in the editor.
+    await tester.longPress(find.text('Random focus'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Break'), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Break'), findsNWidgets(2));
+    await tester.drag(find.text('Break').last, const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Break?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Break'), findsOneWidget);
+    expect(find.byTooltip('Duplicate'), findsNothing);
+  });
 
   testWidgets('settings opens and changes appearance', (tester) async {
     await pumpApp(tester, const Size(390, 844));
