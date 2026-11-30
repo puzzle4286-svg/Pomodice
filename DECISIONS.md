@@ -25,9 +25,8 @@
 
 ## Known gaps
 
-- Phase-end chime only plays while the app is running in the foreground.
-  On phones a backgrounded app won't chime until reopened; needs scheduled
-  local notifications.
+- On desktop and iOS, alerts only fire while the app is open; the
+  background service is Android-only.
 
 ## 2026-11-30 – v0.1.0, first release
 
@@ -41,3 +40,14 @@
   Losing this key means users must uninstall to update — back it up.
 - **Releases:** split APKs per ABI plus SHA256SUMS.txt on GitHub Releases,
   installable through Obtainium.
+
+## 2026-11-30 – v0.1.1
+
+- **Android alerts are native:** sound via SoundPool and vibration via the
+  Vibrator, both with alarm usage, over a `randoro/alerts` MethodChannel.
+  Flutter's haptics were ignored with touch haptics off, and audioplayers
+  lost audio focus once the app was cached.
+- **Background runs:** a foreground service (specialUse) with a partial wake
+  lock and a countdown notification keeps loops going with the screen off.
+- **Permissions page** in Settings; tapping an allowed one opens the phone's
+  settings so it can be turned off again.

@@ -40,9 +40,20 @@ def bell():
         1.6, 3.5)
 
 
+def fade(i, n, edge):
+    """Raised-cosine fade in and out over [edge] samples, so tones never
+    start or stop abruptly (an abrupt stop is heard as a click or blip)."""
+    if i < edge:
+        return 0.5 - 0.5 * math.cos(math.pi * i / edge)
+    if i > n - edge:
+        return 0.5 - 0.5 * math.cos(math.pi * (n - i) / edge)
+    return 1.0
+
+
 def beep():
     n = int(SR * 0.12)
-    tone = [0.4 * math.sin(2 * math.pi * 1000 * i / SR) * min(1, i / 100, (n - i) / 100) for i in range(n)]
+    edge = int(SR * 0.008)
+    tone = [0.4 * math.sin(2 * math.pi * 1000 * i / SR) * fade(i, n, edge) for i in range(n)]
     return tone + silence(0.08) + tone + silence(0.08) + tone
 
 
@@ -71,7 +82,20 @@ def knock():
     return one() + silence(0.12) + one()
 
 
+def finish(samples):
+    """Fade the last 40 ms to exact silence and add a short silent tail, so
+    playback never ends mid-wave."""
+    n = len(samples)
+    edge = min(n, int(SR * 0.04))
+    out = list(samples)
+    for k in range(edge):
+        i = n - edge + k
+        out[i] *= 0.5 + 0.5 * math.cos(math.pi * k / edge)
+    return out + silence(0.08)
+
+
 def write(name, samples):
+    samples = finish(samples)
     with wave.open(f'assets/sounds/{name}.wav', 'wb') as w:
         w.setnchannels(1)
         w.setsampwidth(2)

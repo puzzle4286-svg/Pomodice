@@ -6,16 +6,16 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 
 import '../app/app.dart';
+import '../app/settings.dart';
 import '../app/theme/house_theme.dart';
 import '../engine/timer_run.dart';
 import '../models/dice.dart';
 import '../models/preset.dart';
 import '../util/format.dart';
 import 'home_screen.dart' show phaseIcon;
-import 'sound_picker_screen.dart' show SoundPlayer;
+import '../platform/alerts.dart';
 
 class TimerScreen extends StatefulWidget {
   const TimerScreen({super.key, required this.preset});
@@ -53,6 +53,33 @@ class _TimerScreenState extends State<TimerScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _alert(starting: true);
     });
+    _syncBackground();
+  }
+
+  /// Keeps the background service's notification in step with the run
+  /// (phase name and a live countdown), or stops it when the run is over.
+  /// The service is what keeps the timer going with the app in the
+  /// background or the screen off.
+  void _syncBackground() {
+    if (_run.finished) {
+      stopRunning();
+      return;
+    }
+    final c = _run.current;
+    if (c == null) return;
+    final phase = widget.preset.phases[c.index];
+    final name = phase.label.isNotEmpty
+        ? phase.label
+        : '${phaseKindLabel(phase.kind)} phase';
+    showRunning(
+      title: widget.preset.name,
+      text: _run.paused
+          ? '$name · paused'
+          : widget.preset.loop
+          ? '$name · round ${_run.round}'
+          : name,
+      endsAt: _run.endsAt,
+    );
   }
 
   @override
@@ -62,28 +89,38 @@ class _TimerScreenState extends State<TimerScreen>
 
   void _tick({bool quiet = false}) {
     final done = _run.tick();
-    if (done > 0 && !quiet) _alert();
+    if (done > 0) {
+      if (!quiet) _alert();
+      _syncBackground();
+    }
     if (_run.finished) _stopTicking();
     if (mounted) setState(() {});
   }
 
-  /// Sound and buzz for a phase change. Depending on Settings it belongs
-  /// to the phase that just ended, or to the one that just started. With
-  /// "Start of phase", the end of a run-once timer plays the default sound.
-  /// [starting] is the very start of a run, which only chimes in start mode.
+  /// Sound and vibration for a phase change, each at the moment chosen in
+  /// Settings. The sound belongs to the phase that just ended, or to the
+  /// one that just started; with "Phase start", the end of a run-once timer
+  /// plays the default sound. [starting] is the very start of a run, which
+  /// only alerts for "Phase start".
   Future<void> _alert({bool starting = false}) async {
     final s = AppScope.of(context).settings;
-    if (starting && !s.soundAtStart) return;
-    if (s.vibrate) HapticFeedback.heavyImpact();
-    if (!s.sound) return;
-    final int? i;
-    if (s.soundAtStart) {
-      i = _run.finished ? null : _run.current?.index;
-    } else {
-      i = _run.lastEndedIndex;
+    bool fires(AlertTiming t) =>
+        t != AlertTiming.off && (!starting || t == AlertTiming.start);
+    // The phase whose own choice applies: the one starting, or the one
+    // that just ended. None at the end of a run in start mode → default.
+    Phase? phaseFor(AlertTiming t) {
+      final i = t == AlertTiming.start
+          ? (_run.finished ? null : _run.current?.index)
+          : _run.lastEndedIndex;
+      return i == null ? null : widget.preset.phases[i];
     }
-    final own = i == null ? null : widget.preset.phases[i].sound;
-    await SoundPlayer.instance.play(own ?? s.alertSound);
+
+    if (fires(s.vibrateTiming)) {
+      vibrate(phaseFor(s.vibrateTiming)?.vibration ?? s.alertVibration);
+    }
+    if (fires(s.soundTiming)) {
+      await playSound(phaseFor(s.soundTiming)?.sound ?? s.alertSound);
+    }
   }
 
   @override
@@ -92,16 +129,20 @@ class _TimerScreenState extends State<TimerScreen>
     _ticker?.cancel();
     _frames.dispose();
     _frame.dispose();
+    stopRunning();
     super.dispose();
   }
 
-  void _togglePause() =>
-      setState(() => _run.paused ? _run.resume() : _run.pause());
+  void _togglePause() {
+    setState(() => _run.paused ? _run.resume() : _run.pause());
+    _syncBackground();
+  }
 
   void _skip() {
     setState(_run.skip);
     _alert(); // the skipped phase's sound, as if it had ended
     if (_run.finished) _stopTicking();
+    _syncBackground();
   }
 
   void _stopTicking() {

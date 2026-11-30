@@ -149,14 +149,38 @@ enum AlertSound {
   }
 }
 
+/// Vibration patterns for a phase change: off/on milliseconds, starting
+/// with a pause. Stored by name, so new ones can be appended.
+enum AlertVibration {
+  double('Double', [0, 300, 150, 300]),
+  single('Single', [0, 400]),
+  triple('Triple', [0, 200, 120, 200, 120, 200]),
+  long('Long', [0, 1000]),
+  heartbeat('Heartbeat', [0, 120, 100, 260]);
+
+  const AlertVibration(this.label, this.pattern);
+  final String label;
+  final List<int> pattern;
+
+  static AlertVibration? byName(String? n) {
+    for (final v in values) {
+      if (v.name == n) return v;
+    }
+    return null;
+  }
+}
+
 /// One step of a preset. [label] is optional ("Focus", "Break").
 sealed class Phase {
-  const Phase({this.label = '', this.sound});
+  const Phase({this.label = '', this.sound, this.vibration});
 
   final String label;
 
   /// Sound when this phase ends; null uses the global sound from Settings.
   final AlertSound? sound;
+
+  /// Vibration when this phase changes; null uses the global one.
+  final AlertVibration? vibration;
   PhaseKind get kind;
 
   Map<String, dynamic> toJson();
@@ -165,21 +189,25 @@ sealed class Phase {
   Map<String, dynamic> get _common => {
     'label': label,
     if (sound != null) 'sound': sound!.name,
+    if (vibration != null) 'vibration': vibration!.name,
   };
 
   static Phase fromJson(Map<String, dynamic> j) {
     final label = j['label'] as String? ?? '';
     final sound = AlertSound.byName(j['sound'] as String?);
+    final vibration = AlertVibration.byName(j['vibration'] as String?);
     return switch (j['kind']) {
       'random' => RandomPhase(
         label: label,
         sound: sound,
+        vibration: vibration,
         dice: DiceExpr.fromJson(Map<String, dynamic>.from(j['dice'] as Map)),
         unit: TimeUnit.byName(j['unit'] as String?),
       ),
       'multiply' => MultiplyPhase(
         label: label,
         sound: sound,
+        vibration: vibration,
         random: j['random'] as bool? ?? false,
         factor: (j['factor'] as num?)?.toDouble() ?? 2,
         dice: j['dice'] == null
@@ -189,6 +217,7 @@ sealed class Phase {
       _ => FixedPhase(
         label: label,
         sound: sound,
+        vibration: vibration,
         seconds: (j['seconds'] as num?)?.toInt() ?? 300,
       ),
     };
@@ -197,7 +226,12 @@ sealed class Phase {
 
 /// A plain delay, e.g. 5 minutes.
 class FixedPhase extends Phase {
-  const FixedPhase({super.label, super.sound, this.seconds = 300});
+  const FixedPhase({
+    super.label,
+    super.sound,
+    super.vibration,
+    this.seconds = 300,
+  });
 
   final int seconds;
 
@@ -217,6 +251,7 @@ class RandomPhase extends Phase {
   const RandomPhase({
     super.label,
     super.sound,
+    super.vibration,
     this.dice = const DiceExpr(),
     this.unit = TimeUnit.minutes,
   });
@@ -242,6 +277,7 @@ class MultiplyPhase extends Phase {
   const MultiplyPhase({
     super.label,
     super.sound,
+    super.vibration,
     this.random = false,
     this.factor = 2,
     this.dice = const DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 12)]),

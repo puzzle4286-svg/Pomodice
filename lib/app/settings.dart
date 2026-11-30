@@ -7,8 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/preset.dart';
 import 'theme/house_theme.dart';
 
-/// When the phase sound plays (and the phone buzzes).
-enum SoundTiming { off, start, end }
+/// When the phase sound plays, or the phone vibrates.
+enum AlertTiming { off, start, end }
 
 class AppSettings extends ChangeNotifier {
   AppSettings(this._prefs)
@@ -28,7 +28,10 @@ class AppSettings extends ChangeNotifier {
         AppStyle.flat,
       ),
       _soundTiming = _readTiming(_prefs),
-      _vibrate = _prefs.getBool('vibrate') ?? true,
+      _vibrateTiming = _readVibrateTiming(_prefs),
+      _alertVibration =
+          AlertVibration.byName(_prefs.getString('alertVibration')) ??
+          AlertVibration.double,
       _alertSound =
           AlertSound.byName(_prefs.getString('alertSound')) ?? AlertSound.chime;
 
@@ -36,41 +39,71 @@ class AppSettings extends ChangeNotifier {
   AppearanceMode _appearance;
   AccentPalette _accent;
   AppStyle _style;
-  SoundTiming _soundTiming;
-  bool _vibrate;
+  AlertTiming _soundTiming;
+  AlertTiming _vibrateTiming;
   AlertSound _alertSound;
+  AlertVibration _alertVibration;
+
+  /// Vibration for phases that don't pick their own.
+  AlertVibration get alertVibration => _alertVibration;
+
+  set alertVibration(AlertVibration v) {
+    _alertVibration = v;
+    _prefs.setString('alertVibration', v.name);
+    notifyListeners();
+  }
 
   /// Reads the timing, migrating the older separate Sound toggle and
   /// start/end choice.
-  static SoundTiming _readTiming(SharedPreferences p) {
+  static AlertTiming _readTiming(SharedPreferences p) {
     final saved = p.getString('soundTiming');
-    for (final t in SoundTiming.values) {
+    for (final t in AlertTiming.values) {
       if (t.name == saved) return t;
     }
-    if (p.getBool('sound') == false) return SoundTiming.off;
+    if (p.getBool('sound') == false) return AlertTiming.off;
     return p.getBool('soundAtStart') == true
-        ? SoundTiming.start
-        : SoundTiming.end;
+        ? AlertTiming.start
+        : AlertTiming.end;
   }
 
-  SoundTiming get soundTiming => _soundTiming;
+  AlertTiming get soundTiming => _soundTiming;
 
-  set soundTiming(SoundTiming v) {
+  set soundTiming(AlertTiming v) {
     _soundTiming = v;
     _prefs.setString('soundTiming', v.name);
     notifyListeners();
   }
 
+  /// Vibration timing, migrating the older Vibrate switch (which buzzed
+  /// at the same moment as the sound).
+  static AlertTiming _readVibrateTiming(SharedPreferences p) {
+    final saved = p.getString('vibrateTiming');
+    for (final t in AlertTiming.values) {
+      if (t.name == saved) return t;
+    }
+    if (p.getBool('vibrate') == false) return AlertTiming.off;
+    return p.getBool('soundAtStart') == true
+        ? AlertTiming.start
+        : AlertTiming.end;
+  }
+
+  AlertTiming get vibrateTiming => _vibrateTiming;
+
+  set vibrateTiming(AlertTiming v) {
+    _vibrateTiming = v;
+    _prefs.setString('vibrateTiming', v.name);
+    notifyListeners();
+  }
+
   /// Whether any sound plays.
-  bool get sound => _soundTiming != SoundTiming.off;
+  bool get sound => _soundTiming != AlertTiming.off;
 
   /// Sound and buzz when a phase starts (else when it ends).
-  bool get soundAtStart => _soundTiming == SoundTiming.start;
+  bool get soundAtStart => _soundTiming == AlertTiming.start;
 
   AppearanceMode get appearance => _appearance;
   AccentPalette get accent => _accent;
   AppStyle get style => _style;
-  bool get vibrate => _vibrate;
 
   /// Sound for phases that don't pick their own.
   AlertSound get alertSound => _alertSound;
@@ -99,12 +132,6 @@ class AppSettings extends ChangeNotifier {
   set style(AppStyle v) {
     _style = v;
     _prefs.setString('style', v.name);
-    notifyListeners();
-  }
-
-  set vibrate(bool v) {
-    _vibrate = v;
-    _prefs.setBool('vibrate', v);
     notifyListeners();
   }
 }

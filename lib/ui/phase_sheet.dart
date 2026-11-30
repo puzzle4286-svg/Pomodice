@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../models/preset.dart';
 import '../util/format.dart';
 import '../app/app.dart';
+import '../app/settings.dart';
 import 'dice_editor.dart';
 import 'expandable_wrap.dart';
 import 'sound_picker_screen.dart';
@@ -48,6 +49,9 @@ class _PhaseSheetState extends State<_PhaseSheet> {
 
   /// Null = the global sound from Settings.
   late AlertSound? _sound = widget.initial?.sound;
+
+  /// Null = the global vibration from Settings.
+  late AlertVibration? _vibration = widget.initial?.vibration;
 
   // Fixed draft.
   late final int _fixedStart = switch (widget.initial) {
@@ -113,7 +117,15 @@ class _PhaseSheetState extends State<_PhaseSheet> {
       case PhaseKind.fixed:
         final s = _fixedSeconds;
         if (s <= 0) return (null, 'Set a duration longer than 0.');
-        return (FixedPhase(label: label, sound: _sound, seconds: s), null);
+        return (
+          FixedPhase(
+            label: label,
+            sound: _sound,
+            vibration: _vibration,
+            seconds: s,
+          ),
+          null,
+        );
       case PhaseKind.random:
         if (!_randomDice.isValid) {
           return (null, 'Check the dice: “from” must not be above “to”.');
@@ -122,6 +134,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
           RandomPhase(
             label: label,
             sound: _sound,
+            vibration: _vibration,
             dice: _randomDice,
             unit: _unit,
           ),
@@ -136,6 +149,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
             MultiplyPhase(
               label: label,
               sound: _sound,
+              vibration: _vibration,
               random: true,
               dice: _mulDice,
               factor: _factorValue ?? 2,
@@ -149,6 +163,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
           MultiplyPhase(
             label: label,
             sound: _sound,
+            vibration: _vibration,
             random: false,
             factor: f,
             dice: _mulDice,
@@ -258,6 +273,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
                   ),
                   const SizedBox(height: 24),
                   _soundTile(theme),
+                  _vibrationTile(),
                   if (editing) ...[
                     const SizedBox(height: 24),
                     TextButton.icon(
@@ -301,7 +317,34 @@ class _PhaseSheetState extends State<_PhaseSheet> {
           defaultSound: global,
           title: title,
         );
-        if (r != null) setState(() => _sound = r.sound);
+        if (r != null) setState(() => _sound = r.value);
+      },
+    );
+  }
+
+  /// The phase's vibration: Default (follows Settings) or one by name.
+  Widget _vibrationTile() {
+    final settings = AppScope.of(context).settings;
+    final global = settings.alertVibration;
+    final title = settings.vibrateTiming == AlertTiming.start
+        ? 'Vibration at the start'
+        : 'Vibration at the end';
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.vibration),
+      title: Text(title),
+      subtitle: Text(
+        _vibration == null ? 'Default (${global.label})' : _vibration!.label,
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () async {
+        final r = await pickVibration(
+          context,
+          selected: _vibration,
+          defaultVibration: global,
+          title: title,
+        );
+        if (r != null) setState(() => _vibration = r.value);
       },
     );
   }

@@ -48,6 +48,10 @@ class TimerRun {
   int _previousSeconds = 0;
 
   bool get paused => _pausedRemaining != null;
+
+  /// When the current phase ends; null while paused, finished or idle.
+  DateTime? get endsAt =>
+      finished || paused || current == null ? null : _endsAt;
   bool get started => current != null;
 
   /// Begins at the first phase.

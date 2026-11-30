@@ -1,91 +1,113 @@
-// Pick an alert sound. Tapping a sound selects it and plays a preview.
-// Used from Settings (global sound) and the phase editor (per-phase
-// override, with a "Default" option that follows the global sound).
+// Pick an alert sound or vibration. Tapping an option selects it and plays
+// a preview. Used from Settings (the global default) and the phase editor
+// (per-phase override, with a "Default" option that follows Settings).
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/preset.dart';
+import '../platform/alerts.dart';
 import 'home_screen.dart' show contentMaxWidth;
 
-/// Plays alert sounds; one shared player so previews don't overlap.
-class SoundPlayer {
-  SoundPlayer._();
-  static final instance = SoundPlayer._();
+/// What the picker returns: the chosen option, or null for "Default".
+/// The picker itself returns null when closed without saving.
+typedef AlertChoice<T> = ({T? value});
 
-  AudioPlayer? _player;
-
-  Future<void> play(AlertSound sound) async {
-    try {
-      final p = _player ??= AudioPlayer();
-      await p.stop();
-      await p.play(AssetSource(sound.asset));
-    } catch (e) {
-      debugPrint('Could not play ${sound.name}: $e');
-      SystemSound.play(SystemSoundType.alert);
-    }
-  }
-}
-
-/// What the picker returns: the chosen sound, or null for the default
-/// (the global sound). The picker itself returns null when closed
-/// without saving.
-typedef SoundChoice = ({AlertSound? sound});
-
-/// Opens the picker. With [defaultSound] set (the phase editor), a
-/// "Default" option comes first: it follows whatever the global sound is,
-/// now and after it changes. Picking a sound by name keeps that sound,
+/// Opens the picker over [options]. With [defaultValue] set (the phase
+/// editor), a "Default" option comes first: it follows whatever the global
+/// choice is, now and after it changes. Picking an option by name keeps it,
 /// even if it happens to be the current default.
-Future<SoundChoice?> pickSound(
+Future<AlertChoice<T>?> pickAlert<T extends Enum>(
   BuildContext context, {
-  required AlertSound? selected,
-  AlertSound? defaultSound,
-  String title = 'Default sound',
-}) => Navigator.of(context).push<SoundChoice>(
+  required String title,
+  required List<T> options,
+  required String Function(T) label,
+  required void Function(T) preview,
+  required T? selected,
+  T? defaultValue,
+}) => Navigator.of(context).push<AlertChoice<T>>(
   MaterialPageRoute(
-    builder: (_) => _SoundPicker(
-      selected: selected,
-      defaultSound: defaultSound,
+    builder: (_) => _AlertPicker<T>(
       title: title,
+      options: options,
+      label: label,
+      preview: preview,
+      selected: selected,
+      defaultValue: defaultValue,
     ),
   ),
 );
 
-class _SoundPicker extends StatefulWidget {
-  const _SoundPicker({
-    required this.selected,
-    required this.defaultSound,
+Future<AlertChoice<AlertSound>?> pickSound(
+  BuildContext context, {
+  required AlertSound? selected,
+  AlertSound? defaultSound,
+  String title = 'Default sound',
+}) => pickAlert<AlertSound>(
+  context,
+  title: title,
+  options: AlertSound.values,
+  label: (s) => s.label,
+  preview: playSound,
+  selected: selected,
+  defaultValue: defaultSound,
+);
+
+Future<AlertChoice<AlertVibration>?> pickVibration(
+  BuildContext context, {
+  required AlertVibration? selected,
+  AlertVibration? defaultVibration,
+  String title = 'Default vibration',
+}) => pickAlert<AlertVibration>(
+  context,
+  title: title,
+  options: AlertVibration.values,
+  label: (v) => v.label,
+  preview: vibrate,
+  selected: selected,
+  defaultValue: defaultVibration,
+);
+
+class _AlertPicker<T extends Enum> extends StatefulWidget {
+  const _AlertPicker({
     required this.title,
+    required this.options,
+    required this.label,
+    required this.preview,
+    required this.selected,
+    required this.defaultValue,
   });
 
-  final AlertSound? selected;
-  final AlertSound? defaultSound;
   final String title;
+  final List<T> options;
+  final String Function(T) label;
+  final void Function(T) preview;
+  final T? selected;
+  final T? defaultValue;
 
   @override
-  State<_SoundPicker> createState() => _SoundPickerState();
+  State<_AlertPicker<T>> createState() => _AlertPickerState<T>();
 }
 
-class _SoundPickerState extends State<_SoundPicker> {
-  /// Null = Default (only offered when [_SoundPicker.defaultSound] is set).
-  late AlertSound? _selected =
+class _AlertPickerState<T extends Enum> extends State<_AlertPicker<T>> {
+  /// Null = Default (only offered when [_AlertPicker.defaultValue] is set).
+  late T? _selected =
       widget.selected ??
-      (widget.defaultSound == null ? AlertSound.values.first : null);
+      (widget.defaultValue == null ? widget.options.first : null);
 
-  void _choose(AlertSound? s) {
-    if (s != _selected) HapticFeedback.selectionClick();
-    setState(() => _selected = s);
-    final play = s ?? widget.defaultSound;
-    if (play != null) SoundPlayer.instance.play(play);
+  void _choose(T? v) {
+    if (v != _selected) HapticFeedback.selectionClick();
+    setState(() => _selected = v);
+    final play = v ?? widget.defaultValue;
+    if (play != null) widget.preview(play);
   }
 
-  void _save() => Navigator.pop(context, (sound: _selected));
+  void _save() => Navigator.pop(context, (value: _selected));
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final def = widget.defaultSound;
+    final def = widget.defaultValue;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
@@ -104,8 +126,10 @@ class _SoundPickerState extends State<_SoundPicker> {
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               children: [
-                if (def != null) _option(theme, null, 'Default', def.label),
-                for (final s in AlertSound.values) _option(theme, s, s.label),
+                if (def != null)
+                  _option(theme, null, 'Default', widget.label(def)),
+                for (final v in widget.options)
+                  _option(theme, v, widget.label(v)),
               ],
             ),
           ),
@@ -114,13 +138,8 @@ class _SoundPickerState extends State<_SoundPicker> {
     );
   }
 
-  Widget _option(
-    ThemeData theme,
-    AlertSound? s,
-    String title, [
-    String? subtitle,
-  ]) {
-    final selected = s == _selected;
+  Widget _option(ThemeData theme, T? v, String title, [String? subtitle]) {
+    final selected = v == _selected;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
       leading: Icon(
@@ -132,7 +151,7 @@ class _SoundPickerState extends State<_SoundPicker> {
       title: Text(title),
       subtitle: subtitle == null ? null : Text(subtitle),
       selected: selected,
-      onTap: () => _choose(s),
+      onTap: () => _choose(v),
     );
   }
 }

@@ -5,6 +5,7 @@ import '../app/app.dart';
 import '../app/settings.dart';
 import '../app/theme/house_theme.dart';
 import 'home_screen.dart' show contentMaxWidth;
+import 'permissions_screen.dart';
 import 'sound_picker_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -142,27 +143,9 @@ class SettingsScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   const SettingsSubheading('Sound'),
                   const SizedBox(height: 8),
-                  SegmentedButton<SoundTiming>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: SoundTiming.off,
-                        icon: Icon(Icons.volume_off_outlined),
-                        label: Text('Off'),
-                      ),
-                      ButtonSegment(
-                        value: SoundTiming.start,
-                        icon: Icon(Icons.play_arrow_outlined),
-                        label: Text('Phase start'),
-                      ),
-                      ButtonSegment(
-                        value: SoundTiming.end,
-                        icon: Icon(Icons.flag_outlined),
-                        label: Text('Phase end'),
-                      ),
-                    ],
-                    selected: {s.soundTiming},
-                    onSelectionChanged: (v) => s.soundTiming = v.first,
+                  _TimingChoice(
+                    value: s.soundTiming,
+                    onChanged: (v) => s.soundTiming = v,
                   ),
                   const SizedBox(height: 8),
                   ListTile(
@@ -179,19 +162,50 @@ class SettingsScreen extends StatelessWidget {
                         context,
                         selected: s.alertSound,
                       );
-                      if (r?.sound case final chosen?) s.alertSound = chosen;
+                      if (r?.value case final chosen?) s.alertSound = chosen;
                     },
                   ),
-                  SwitchListTile(
+                  const SizedBox(height: 16),
+                  const SettingsSubheading('Vibration'),
+                  const SizedBox(height: 8),
+                  _TimingChoice(
+                    value: s.vibrateTiming,
+                    onChanged: (v) => s.vibrateTiming = v,
+                  ),
+                  const SizedBox(height: 8),
+                  ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Vibrate'),
+                    enabled: s.vibrateTiming != AlertTiming.off,
+                    leading: const Icon(Icons.vibration),
+                    title: const Text('Default vibration'),
                     subtitle: Text(
-                      s.soundAtStart
-                          ? 'On phones, buzz when a phase starts'
-                          : 'On phones, buzz when a phase ends',
+                      '${s.alertVibration.label} · phases can choose their own',
                     ),
-                    value: s.vibrate,
-                    onChanged: (v) => s.vibrate = v,
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      final r = await pickVibration(
+                        context,
+                        selected: s.alertVibration,
+                      );
+                      if (r?.value case final chosen?) {
+                        s.alertVibration = chosen;
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 24),
+                  const SettingsHeading('Phone'),
+                  const SizedBox(height: 4),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.verified_user_outlined),
+                    title: const Text('Permissions'),
+                    subtitle: const Text('What Randoro needs and why'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const PermissionsScreen(),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 32),
                   const Divider(),
@@ -200,7 +214,7 @@ class SettingsScreen extends StatelessWidget {
                     leading: Icon(Icons.info_outline),
                     title: Text('Randoro'),
                     subtitle: Text(
-                      'Version 0.1.0\nAll data is stored only on this device.',
+                      'Version 0.1.1\nAll data is stored only on this device.',
                     ),
                     isThreeLine: true,
                   ),
@@ -210,6 +224,40 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Off · Phase start · Phase end, for sound and for vibration.
+class _TimingChoice extends StatelessWidget {
+  const _TimingChoice({required this.value, required this.onChanged});
+
+  final AlertTiming value;
+  final ValueChanged<AlertTiming> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SegmentedButton<AlertTiming>(
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(
+          value: AlertTiming.off,
+          icon: Icon(Icons.block),
+          label: Text('Off'),
+        ),
+        ButtonSegment(
+          value: AlertTiming.start,
+          icon: Icon(Icons.play_arrow_outlined),
+          label: Text('Phase start'),
+        ),
+        ButtonSegment(
+          value: AlertTiming.end,
+          icon: Icon(Icons.flag_outlined),
+          label: Text('Phase end'),
+        ),
+      ],
+      selected: {value},
+      onSelectionChanged: (v) => onChanged(v.first),
     );
   }
 }

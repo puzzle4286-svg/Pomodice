@@ -60,7 +60,12 @@ void main() {
       name: 'Test',
       loop: false,
       phases: [
-        FixedPhase(label: 'A', sound: AlertSound.gong, seconds: 90),
+        FixedPhase(
+          label: 'A',
+          sound: AlertSound.gong,
+          vibration: AlertVibration.long,
+          seconds: 90,
+        ),
         RandomPhase(
           dice: DiceExpr(
             terms: [DiceTerm(count: 3, min: 2, max: 8)],
@@ -75,6 +80,8 @@ void main() {
     expect(back.toJson(), p.toJson());
     expect(back.phases[0].sound, AlertSound.gong);
     expect(back.phases[1].sound, isNull);
+    expect(back.phases[0].vibration, AlertVibration.long);
+    expect(back.phases[1].vibration, isNull);
   });
 
   group('TimerRun', () {

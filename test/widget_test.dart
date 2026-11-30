@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:randoro/app/app.dart';
 import 'package:randoro/app/settings.dart';
@@ -189,19 +190,105 @@ void main() {
     expect(find.text('Default (Gong)'), findsOneWidget);
   });
 
+  testWidgets('global and per-phase vibration selection', (tester) async {
+    await pumpApp(tester, const Size(390, 844));
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Default vibration'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Double · phases'), findsOneWidget);
+    await tester.drag(
+      find.byType(Scrollable).first,
+      const Offset(0, -300),
+    ); // well into view, not at the bottom edge
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Default vibration'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Long'));
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Long · phases'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('Random focus'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Break'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Vibration at the end'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Default (Long)'), findsOneWidget);
+    await tester.tap(find.text('Vibration at the end'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Heartbeat'));
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Heartbeat'), findsOneWidget);
+  });
+
+  testWidgets('permissions page opens from settings', (tester) async {
+    await pumpApp(tester, const Size(390, 844));
+    // Fake the Android side.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('randoro/alerts'),
+      (call) async => call.method == 'permissions'
+          ? {
+              'notifications': false,
+              'battery': true,
+              'vibrate': true,
+              'background': true,
+              'wakeLock': true,
+            }
+          : null,
+    );
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Permissions'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Permissions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.text('Not allowed'), findsOneWidget);
+    expect(find.text('Allowed'), findsWidgets);
+  });
+
   test('old sound settings migrate to one choice', () async {
-    Future<SoundTiming> timing(Map<String, Object> v) async {
+    Future<AlertTiming> timing(Map<String, Object> v) async {
       SharedPreferences.setMockInitialValues(v);
       return AppSettings(await SharedPreferences.getInstance()).soundTiming;
     }
 
-    expect(await timing({}), SoundTiming.end);
-    expect(await timing({'sound': false}), SoundTiming.off);
-    expect(await timing({'soundAtStart': true}), SoundTiming.start);
+    expect(await timing({}), AlertTiming.end);
+    expect(await timing({'sound': false}), AlertTiming.off);
+    expect(await timing({'soundAtStart': true}), AlertTiming.start);
     expect(
       await timing({'soundTiming': 'off', 'sound': true}),
-      SoundTiming.off,
+      AlertTiming.off,
     );
+  });
+
+  test('old vibrate switch migrates to one choice', () async {
+    Future<AlertTiming> timing(Map<String, Object> v) async {
+      SharedPreferences.setMockInitialValues(v);
+      return AppSettings(await SharedPreferences.getInstance()).vibrateTiming;
+    }
+
+    expect(await timing({}), AlertTiming.end);
+    expect(await timing({'vibrate': false}), AlertTiming.off);
+    expect(await timing({'soundAtStart': true}), AlertTiming.start);
   });
 
   testWidgets('settings opens and changes appearance', (tester) async {
