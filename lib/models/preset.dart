@@ -1,0 +1,282 @@
+// Presets and their phases. Everything here is plain data with JSON
+// round-tripping; rolling and maths live in dice.dart.
+
+import 'dart:math';
+
+/// One group of identical dice: [count] dice, each rolling a whole number
+/// from [min] to [max] inclusive (equally likely). `1 × 1–20` is a d20.
+class DiceTerm {
+  const DiceTerm({this.count = 1, this.min = 1, this.max = 6});
+
+  final int count;
+  final int min;
+  final int max;
+
+  /// Lowest and highest values of the whole group.
+  int get low => count * min;
+  int get high => count * max;
+
+  /// Standard dice (1–N) read as "2d20", anything else as "2×(5–20)".
+  String get notation {
+    if (min == 1) return '${count}d$max';
+    final range = min == max ? '$min' : '$min–$max';
+    return count == 1 ? range : '$count×($range)';
+  }
+
+  DiceTerm copyWith({int? count, int? min, int? max}) => DiceTerm(
+    count: count ?? this.count,
+    min: min ?? this.min,
+    max: max ?? this.max,
+  );
+
+  Map<String, dynamic> toJson() => {'count': count, 'min': min, 'max': max};
+
+  factory DiceTerm.fromJson(Map<String, dynamic> j) => DiceTerm(
+    count: (j['count'] as num?)?.toInt() ?? 1,
+    min: (j['min'] as num?)?.toInt() ?? 1,
+    max: (j['max'] as num?)?.toInt() ?? 6,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is DiceTerm &&
+      other.count == count &&
+      other.min == min &&
+      other.max == max;
+
+  @override
+  int get hashCode => Object.hash(count, min, max);
+}
+
+/// A sum of dice groups plus a flat [bonus], e.g. `2d20 + 1d5 + 3`.
+class DiceExpr {
+  const DiceExpr({
+    this.terms = const [DiceTerm(count: 1, min: 1, max: 20)],
+    this.bonus = 0,
+  });
+
+  final List<DiceTerm> terms;
+  final int bonus;
+
+  int get low => terms.fold(bonus, (s, t) => s + t.low);
+  int get high => terms.fold(bonus, (s, t) => s + t.high);
+  double get mean => terms.fold<double>(
+    bonus.toDouble(),
+    (s, t) => s + t.count * (t.min + t.max) / 2,
+  );
+
+  /// Whether every term is usable (min ≤ max, sensible sizes).
+  bool get isValid =>
+      terms.isNotEmpty &&
+      terms.every(
+        (t) => t.count >= 1 && t.count <= 99 && t.min >= 0 && t.min <= t.max,
+      );
+
+  String get notation {
+    final parts = [for (final t in terms) t.notation];
+    var s = parts.join(' + ');
+    if (bonus > 0) s += ' + $bonus';
+    if (bonus < 0) s += ' − ${-bonus}';
+    return s;
+  }
+
+  /// Rolls every die and adds them up.
+  int roll(Random rng) {
+    var total = bonus;
+    for (final t in terms) {
+      for (var i = 0; i < t.count; i++) {
+        total += t.min + rng.nextInt(t.max - t.min + 1);
+      }
+    }
+    return total;
+  }
+
+  DiceExpr copyWith({List<DiceTerm>? terms, int? bonus}) =>
+      DiceExpr(terms: terms ?? this.terms, bonus: bonus ?? this.bonus);
+
+  Map<String, dynamic> toJson() => {
+    'terms': [for (final t in terms) t.toJson()],
+    'bonus': bonus,
+  };
+
+  factory DiceExpr.fromJson(Map<String, dynamic> j) => DiceExpr(
+    terms: [
+      for (final t in (j['terms'] as List? ?? const []))
+        DiceTerm.fromJson(Map<String, dynamic>.from(t as Map)),
+    ],
+    bonus: (j['bonus'] as num?)?.toInt() ?? 0,
+  );
+}
+
+/// Unit a random phase's rolled number is counted in.
+enum TimeUnit {
+  seconds('Seconds', 's', 1),
+  minutes('Minutes', 'm', 60),
+  hours('Hours', 'h', 3600);
+
+  const TimeUnit(this.label, this.short, this.secs);
+  final String label;
+  final String short;
+
+  /// Seconds in one of this unit.
+  final int secs;
+
+  static TimeUnit byName(String? n) =>
+      values.firstWhere((u) => u.name == n, orElse: () => TimeUnit.minutes);
+}
+
+enum PhaseKind { fixed, random, multiply }
+
+/// One step of a preset. [label] is optional ("Focus", "Break").
+sealed class Phase {
+  const Phase({this.label = ''});
+
+  final String label;
+  PhaseKind get kind;
+
+  Map<String, dynamic> toJson();
+
+  static Phase fromJson(Map<String, dynamic> j) {
+    final label = j['label'] as String? ?? '';
+    return switch (j['kind']) {
+      'random' => RandomPhase(
+        label: label,
+        dice: DiceExpr.fromJson(Map<String, dynamic>.from(j['dice'] as Map)),
+        unit: TimeUnit.byName(j['unit'] as String?),
+      ),
+      'multiply' => MultiplyPhase(
+        label: label,
+        random: j['random'] as bool? ?? false,
+        factor: (j['factor'] as num?)?.toDouble() ?? 2,
+        dice: j['dice'] == null
+            ? const DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 12)])
+            : DiceExpr.fromJson(Map<String, dynamic>.from(j['dice'] as Map)),
+      ),
+      _ => FixedPhase(
+        label: label,
+        seconds: (j['seconds'] as num?)?.toInt() ?? 300,
+      ),
+    };
+  }
+}
+
+/// A plain delay, e.g. 5 minutes.
+class FixedPhase extends Phase {
+  const FixedPhase({super.label, this.seconds = 300});
+
+  final int seconds;
+
+  @override
+  PhaseKind get kind => PhaseKind.fixed;
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'kind': 'fixed',
+    'label': label,
+    'seconds': seconds,
+  };
+}
+
+/// A delay rolled fresh every time the phase starts: [dice] × [unit].
+class RandomPhase extends Phase {
+  const RandomPhase({
+    super.label,
+    this.dice = const DiceExpr(),
+    this.unit = TimeUnit.minutes,
+  });
+
+  final DiceExpr dice;
+  final TimeUnit unit;
+
+  @override
+  PhaseKind get kind => PhaseKind.random;
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'kind': 'random',
+    'label': label,
+    'dice': dice.toJson(),
+    'unit': unit.name,
+  };
+}
+
+/// The previous phase's length multiplied by a set [factor], or, when
+/// [random], by a number rolled from [dice].
+class MultiplyPhase extends Phase {
+  const MultiplyPhase({
+    super.label,
+    this.random = false,
+    this.factor = 2,
+    this.dice = const DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 12)]),
+  });
+
+  final bool random;
+  final double factor;
+  final DiceExpr dice;
+
+  @override
+  PhaseKind get kind => PhaseKind.multiply;
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'kind': 'multiply',
+    'label': label,
+    'random': random,
+    'factor': factor,
+    'dice': dice.toJson(),
+  };
+}
+
+class Preset {
+  const Preset({
+    required this.id,
+    required this.name,
+    this.color = 0xFF4CAF50,
+    this.loop = true,
+    this.phases = const [],
+  });
+
+  final String id;
+  final String name;
+
+  /// Content colour (ARGB), from the house palette.
+  final int color;
+  final bool loop;
+  final List<Phase> phases;
+
+  Preset copyWith({
+    String? id,
+    String? name,
+    int? color,
+    bool? loop,
+    List<Phase>? phases,
+  }) => Preset(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    color: color ?? this.color,
+    loop: loop ?? this.loop,
+    phases: phases ?? this.phases,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'color': color,
+    'loop': loop,
+    'phases': [for (final p in phases) p.toJson()],
+  };
+
+  factory Preset.fromJson(Map<String, dynamic> j) => Preset(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? 'Timer',
+    color: (j['color'] as num?)?.toInt() ?? 0xFF4CAF50,
+    loop: j['loop'] as bool? ?? true,
+    phases: [
+      for (final p in (j['phases'] as List? ?? const []))
+        Phase.fromJson(Map<String, dynamic>.from(p as Map)),
+    ],
+  );
+
+  static String newId() =>
+      '${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(1 << 32)}';
+}

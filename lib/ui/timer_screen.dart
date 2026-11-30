@@ -1,0 +1,489 @@
+// The running timer: big countdown in a ring, what was rolled, what's
+// next, and Stop / Pause / Skip at the bottom.
+
+import 'dart:async';
+import 'dart:math';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../app/app.dart';
+import '../app/theme/house_theme.dart';
+import '../engine/timer_run.dart';
+import '../models/dice.dart';
+import '../models/preset.dart';
+import '../util/format.dart';
+import 'home_screen.dart' show phaseIcon;
+
+class TimerScreen extends StatefulWidget {
+  const TimerScreen({super.key, required this.preset});
+
+  final Preset preset;
+
+  @override
+  State<TimerScreen> createState() => _TimerScreenState();
+}
+
+class _TimerScreenState extends State<TimerScreen> with WidgetsBindingObserver {
+  late TimerRun _run;
+  Timer? _ticker;
+  final _player = AudioPlayer();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _restart();
+  }
+
+  void _restart() {
+    _run = TimerRun(widget.preset)..start();
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) => _tick());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _tick(quiet: true);
+  }
+
+  void _tick({bool quiet = false}) {
+    final done = _run.tick();
+    if (done > 0 && !quiet) _alert();
+    if (_run.finished) _ticker?.cancel();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _alert() async {
+    final s = AppScope.of(context).settings;
+    if (s.vibrate) HapticFeedback.heavyImpact();
+    if (!s.sound) return;
+    try {
+      await _player.stop();
+      await _player.play(AssetSource('sounds/chime.wav'));
+    } catch (e) {
+      debugPrint('Could not play chime: $e');
+      SystemSound.play(SystemSoundType.alert);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _ticker?.cancel();
+    _player.dispose();
+    super.dispose();
+  }
+
+  void _togglePause() =>
+      setState(() => _run.paused ? _run.resume() : _run.pause());
+
+  void _skip() {
+    HapticFeedback.selectionClick();
+    setState(_run.skip);
+    if (_run.finished) _ticker?.cancel();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final preset = widget.preset;
+    final color = Color(preset.color);
+    final size = MediaQuery.sizeOf(context);
+    final landscape = size.width > size.height;
+
+    final ring = _Ring(run: _run, color: color);
+    final info = _Info(run: _run, preset: preset);
+    final controls = _Controls(
+      run: _run,
+      onStop: () => Navigator.pop(context),
+      onPause: _togglePause,
+      onSkip: _skip,
+      onAgain: () => setState(_restart),
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            ActivityDot(color: color, size: 14),
+            const SizedBox(width: 12),
+            Flexible(child: Text(preset.name, overflow: TextOverflow.ellipsis)),
+          ],
+        ),
+        actions: [
+          if (preset.loop)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Center(
+                child: Text(
+                  'Round ${_run.round}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: landscape
+              ? Row(
+                  children: [
+                    Expanded(child: ring),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: info),
+                          const SizedBox(height: 16),
+                          controls,
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(flex: 5, child: ring),
+                        const SizedBox(height: 16),
+                        Expanded(flex: 3, child: info),
+                        const SizedBox(height: 16),
+                        controls,
+                      ],
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Progress ring with the countdown in the middle.
+class _Ring extends StatelessWidget {
+  const _Ring({required this.run, required this.color});
+
+  final TimerRun run;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final c = run.current;
+    final phase = c == null ? null : run.preset.phases[c.index];
+    final title = run.finished
+        ? 'Done'
+        : phase == null
+        ? ''
+        : phase.label.isNotEmpty
+        ? phase.label
+        : '${phaseKindLabel(phase.kind)} phase';
+    return LayoutBuilder(
+      builder: (context, box) {
+        final d = min(box.maxWidth, box.maxHeight);
+        return Center(
+          child: SizedBox.square(
+            dimension: d,
+            child: CustomPaint(
+              painter: _RingPainter(
+                progress: run.progress,
+                color: run.paused ? color.withValues(alpha: 0.5) : color,
+                track: scheme.surfaceContainerHighest,
+                glow: Neon.of(context),
+              ),
+              child: Padding(
+                padding: EdgeInsets.all(d * 0.14),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.headlineSmall,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        formatClock(run.remaining),
+                        style: theme.textTheme.displayLarge?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: run.paused
+                              ? scheme.onSurfaceVariant
+                              : scheme.primary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          shadows: run.paused
+                              ? null
+                              : Neon.textGlow(context, scheme.primary),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        run.finished
+                            ? 'All phases finished'
+                            : run.paused
+                            ? 'Paused'
+                            : 'Phase ${c!.index + 1} of ${run.preset.phases.length}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter({
+    required this.progress,
+    required this.color,
+    required this.track,
+    required this.glow,
+  });
+
+  final double progress;
+  final Color color;
+  final Color track;
+  final bool glow;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 10.0;
+    final rect = Offset.zero & size;
+    final arc = rect.deflate(stroke / 2 + (glow ? 8 : 0));
+    canvas.drawArc(
+      arc,
+      0,
+      2 * pi,
+      false,
+      Paint()
+        ..color = track
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke,
+    );
+    if (progress <= 0) return;
+    final sweep = 2 * pi * progress;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = stroke;
+    if (glow) {
+      canvas.drawArc(
+        arc,
+        -pi / 2,
+        sweep,
+        false,
+        Paint()
+          ..color = color.withValues(alpha: 0.6)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..maskFilter = Neon.painterGlow,
+      );
+    }
+    canvas.drawArc(arc, -pi / 2, sweep, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.progress != progress ||
+      old.color != color ||
+      old.track != track ||
+      old.glow != glow;
+}
+
+/// What was rolled for this phase, and the phases coming up.
+class _Info extends StatelessWidget {
+  const _Info({required this.run, required this.preset});
+
+  final TimerRun run;
+  final Preset preset;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final c = run.current;
+    final color = Color(preset.color);
+    final ranges = presetRanges(preset).phases;
+
+    final upcoming = <int>[];
+    if (c != null && !run.finished) {
+      var i = c.index;
+      for (
+        var n = 0;
+        n < min(3, preset.phases.length - (preset.loop ? 0 : 0));
+        n++
+      ) {
+        i++;
+        if (i >= preset.phases.length) {
+          if (!preset.loop) break;
+          i = 0;
+        }
+        upcoming.add(i);
+      }
+    }
+
+    return ListView(
+      children: [
+        if (c != null && !run.finished)
+          Text(
+            '${c.detail} · ${formatTotal(c.seconds)}',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        if (upcoming.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            'Up next',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final i in upcoming)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: EntryStrip(
+                color: color,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Icon(phaseIcon(preset.phases[i].kind), size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        preset.phases[i].label.isEmpty
+                            ? phaseSummary(preset.phases[i])
+                            : '${preset.phases[i].label} · ${phaseSummary(preset.phases[i])}',
+                        style: theme.textTheme.titleSmall,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text(
+                      preset.phases[i] is MultiplyPhase
+                          ? '?'
+                          : formatRange(ranges[i].low, ranges[i].high),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ] else if (c != null && !run.finished && !preset.loop) ...[
+          const SizedBox(height: 16),
+          Text(
+            'Last phase',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _Controls extends StatelessWidget {
+  const _Controls({
+    required this.run,
+    required this.onStop,
+    required this.onPause,
+    required this.onSkip,
+    required this.onAgain,
+  });
+
+  final TimerRun run;
+  final VoidCallback onStop;
+  final VoidCallback onPause;
+  final VoidCallback onSkip;
+  final VoidCallback onAgain;
+
+  @override
+  Widget build(BuildContext context) {
+    const tall = Size.fromHeight(56);
+    if (run.finished) {
+      return Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(minimumSize: tall),
+              onPressed: onStop,
+              child: const Text('Close'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 2,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: tall),
+              onPressed: onAgain,
+              icon: const Icon(Icons.replay),
+              label: const Text('Run again'),
+            ),
+          ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: tall),
+            onPressed: onStop,
+            icon: const Icon(Icons.stop),
+            label: const Text('Stop'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 2,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: tall),
+            onPressed: onPause,
+            icon: Icon(run.paused ? Icons.play_arrow : Icons.pause),
+            label: Text(run.paused ? 'Resume' : 'Pause'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: tall),
+            onPressed: onSkip,
+            icon: const Icon(Icons.skip_next),
+            label: const Text('Skip'),
+          ),
+        ),
+      ],
+    );
+  }
+}

@@ -1,0 +1,400 @@
+// Bottom sheet to create or edit one phase. Keeps a draft per type, so
+// switching between Fixed, Random and Multiply loses nothing.
+
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../models/preset.dart';
+import '../util/format.dart';
+import 'dice_editor.dart';
+import 'home_screen.dart' show phaseIcon;
+
+/// What the sheet returns: a phase to save, or a request to delete.
+typedef PhaseSheetResult = ({Phase? phase, bool delete});
+
+Future<PhaseSheetResult?> showPhaseSheet(
+  BuildContext context, {
+  Phase? initial,
+  required Color color,
+  required bool hasPrevious,
+}) => showModalBottomSheet<PhaseSheetResult>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (_) =>
+      _PhaseSheet(initial: initial, color: color, hasPrevious: hasPrevious),
+);
+
+class _PhaseSheet extends StatefulWidget {
+  const _PhaseSheet({
+    this.initial,
+    required this.color,
+    required this.hasPrevious,
+  });
+
+  final Phase? initial;
+  final Color color;
+  final bool hasPrevious;
+
+  @override
+  State<_PhaseSheet> createState() => _PhaseSheetState();
+}
+
+class _PhaseSheetState extends State<_PhaseSheet> {
+  late PhaseKind _kind = widget.initial?.kind ?? PhaseKind.fixed;
+  late final _label = TextEditingController(text: widget.initial?.label ?? '');
+
+  // Fixed draft.
+  late final int _fixedStart = switch (widget.initial) {
+    FixedPhase(:final seconds) => seconds,
+    _ => 300,
+  };
+  late final _h = TextEditingController(text: _part(_fixedStart ~/ 3600));
+  late final _m = TextEditingController(
+    text: _part((_fixedStart % 3600) ~/ 60),
+  );
+  late final _s = TextEditingController(text: _part(_fixedStart % 60));
+
+  // Random draft.
+  late DiceExpr _randomDice = switch (widget.initial) {
+    RandomPhase(:final dice) => dice,
+    _ => const DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 20)]),
+  };
+  late TimeUnit _unit = switch (widget.initial) {
+    RandomPhase(:final unit) => unit,
+    _ => TimeUnit.minutes,
+  };
+
+  // Multiply draft.
+  late bool _mulRandom = switch (widget.initial) {
+    MultiplyPhase(:final random) => random,
+    _ => true,
+  };
+  late final _factor = TextEditingController(
+    text: switch (widget.initial) {
+      MultiplyPhase(:final factor) => formatFactor(factor),
+      _ => '2',
+    },
+  );
+  late DiceExpr _mulDice = switch (widget.initial) {
+    MultiplyPhase(:final dice) => dice,
+    _ => const DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 12)]),
+  };
+
+  static String _part(int v) => v == 0 ? '' : '$v';
+
+  @override
+  void dispose() {
+    for (final c in [_label, _h, _m, _s, _factor]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  int get _fixedSeconds {
+    int p(TextEditingController c) => int.tryParse(c.text.trim()) ?? 0;
+    return p(_h) * 3600 + p(_m) * 60 + p(_s);
+  }
+
+  double? get _factorValue {
+    final v = double.tryParse(_factor.text.trim().replaceAll(',', '.'));
+    return v == null || v < 0 ? null : v;
+  }
+
+  /// The phase as it stands, or null with a reason when it can't be saved.
+  (Phase?, String?) _build() {
+    final label = _label.text.trim();
+    switch (_kind) {
+      case PhaseKind.fixed:
+        final s = _fixedSeconds;
+        if (s <= 0) return (null, 'Set a length longer than 0.');
+        return (FixedPhase(label: label, seconds: s), null);
+      case PhaseKind.random:
+        if (!_randomDice.isValid) {
+          return (null, 'Check the dice: “from” must not be above “to”.');
+        }
+        return (
+          RandomPhase(label: label, dice: _randomDice, unit: _unit),
+          null,
+        );
+      case PhaseKind.multiply:
+        if (_mulRandom) {
+          if (!_mulDice.isValid) {
+            return (null, 'Check the dice: “from” must not be above “to”.');
+          }
+          return (
+            MultiplyPhase(
+              label: label,
+              random: true,
+              dice: _mulDice,
+              factor: _factorValue ?? 2,
+            ),
+            null,
+          );
+        }
+        final f = _factorValue;
+        if (f == null) return (null, 'Enter a number to multiply by.');
+        return (
+          MultiplyPhase(label: label, random: false, factor: f, dice: _mulDice),
+          null,
+        );
+    }
+  }
+
+  void _save() {
+    final (phase, error) = _build();
+    if (phase == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error!)));
+      return;
+    }
+    Navigator.pop(context, (phase: phase, delete: false));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final media = MediaQuery.of(context);
+    final bottom = max(media.viewInsets.bottom, media.viewPadding.bottom) + 16;
+    final editing = widget.initial != null;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              editing ? 'Edit phase' : 'Add phase',
+              style: theme.textTheme.titleLarge,
+            ),
+            const SizedBox(height: 16),
+            SegmentedButton<PhaseKind>(
+              showSelectedIcon: false,
+              segments: [
+                for (final k in PhaseKind.values)
+                  ButtonSegment(
+                    value: k,
+                    icon: Icon(phaseIcon(k)),
+                    label: Text(phaseKindLabel(k)),
+                  ),
+              ],
+              selected: {_kind},
+              onSelectionChanged: (s) {
+                HapticFeedback.selectionClick();
+                setState(() => _kind = s.first);
+              },
+            ),
+            const SizedBox(height: 8),
+            Text(
+              switch (_kind) {
+                PhaseKind.fixed => 'Always the same length.',
+                PhaseKind.random =>
+                  'A new length is rolled each time this phase starts.',
+                PhaseKind.multiply =>
+                  'Takes the length of the phase before and multiplies it.',
+              },
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            if (_kind == PhaseKind.multiply && !widget.hasPrevious) ...[
+              const SizedBox(height: 4),
+              Text(
+                'There is no phase before this one in the first round, so it will last 1 second there.',
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+              ),
+            ],
+            const SizedBox(height: 16),
+            TextField(
+              controller: _label,
+              maxLength: 30,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Name (optional)',
+                hintText: 'e.g. Focus',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              alignment: Alignment.topCenter,
+              child: switch (_kind) {
+                PhaseKind.fixed => _fixedEditor(theme),
+                PhaseKind.random => _randomEditor(theme),
+                PhaseKind.multiply => _multiplyEditor(theme),
+              },
+            ),
+            const SizedBox(height: 24),
+            FilledButton(onPressed: _save, child: const Text('Save')),
+            if (editing) ...[
+              const SizedBox(height: 8),
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: scheme.error),
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Delete phase'),
+                onPressed: () =>
+                    Navigator.pop(context, (phase: null, delete: true)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _fixedEditor(ThemeData theme) {
+    Widget field(TextEditingController c, String label) => Expanded(
+      child: TextField(
+        controller: c,
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(4),
+        ],
+        textAlign: TextAlign.center,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: '0',
+          border: const OutlineInputBorder(),
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+    );
+    void set(int seconds) {
+      HapticFeedback.selectionClick();
+      setState(() {
+        _h.text = _part(seconds ~/ 3600);
+        _m.text = _part((seconds % 3600) ~/ 60);
+        _s.text = _part(seconds % 60);
+      });
+    }
+
+    const quick = [60, 300, 600, 900, 1500, 1800, 3600];
+    return Column(
+      key: const ValueKey('fixed'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Length', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            field(_h, 'Hours'),
+            const SizedBox(width: 8),
+            field(_m, 'Minutes'),
+            const SizedBox(width: 8),
+            field(_s, 'Seconds'),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final q in quick)
+              ChoiceChip(
+                label: Text(formatTotal(q)),
+                selected: _fixedSeconds == q,
+                onSelected: (_) => set(q),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _randomEditor(ThemeData theme) => Column(
+    key: const ValueKey('random'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text('Each point of the roll is one…', style: theme.textTheme.labelLarge),
+      const SizedBox(height: 8),
+      SegmentedButton<TimeUnit>(
+        showSelectedIcon: false,
+        segments: [
+          for (final u in TimeUnit.values)
+            ButtonSegment(
+              value: u,
+              label: Text(u.label.substring(0, u.label.length - 1)),
+            ),
+        ],
+        selected: {_unit},
+        onSelectionChanged: (s) {
+          HapticFeedback.selectionClick();
+          setState(() => _unit = s.first);
+        },
+      ),
+      const SizedBox(height: 16),
+      DiceExprEditor(
+        initial: _randomDice,
+        color: widget.color,
+        unitLabel: _unit.label.toLowerCase(),
+        formatValue: (v) => formatTotal(v * _unit.secs),
+        onChanged: (e) => setState(() => _randomDice = e),
+      ),
+    ],
+  );
+
+  Widget _multiplyEditor(ThemeData theme) => Column(
+    key: const ValueKey('multiply'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text('Multiply by', style: theme.textTheme.labelLarge),
+      const SizedBox(height: 8),
+      SegmentedButton<bool>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(
+            value: false,
+            icon: Icon(Icons.pin_outlined),
+            label: Text('Set number'),
+          ),
+          ButtonSegment(
+            value: true,
+            icon: Icon(Icons.casino_outlined),
+            label: Text('Random'),
+          ),
+        ],
+        selected: {_mulRandom},
+        onSelectionChanged: (s) {
+          HapticFeedback.selectionClick();
+          setState(() => _mulRandom = s.first);
+        },
+      ),
+      const SizedBox(height: 16),
+      if (_mulRandom)
+        DiceExprEditor(
+          initial: _mulDice,
+          color: widget.color,
+          unitLabel: '× previous',
+          formatValue: (v) => '×$v',
+          onChanged: (e) => setState(() => _mulDice = e),
+        )
+      else
+        TextField(
+          controller: _factor,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+            LengthLimitingTextInputFormatter(8),
+          ],
+          decoration: InputDecoration(
+            labelText: 'Multiplier',
+            prefixText: '× ',
+            hintText: 'e.g. 1.5',
+            helperText:
+                'Previous 10m × ${_factorValue == null ? '?' : formatFactor(_factorValue!)}'
+                ' = ${_factorValue == null ? '?' : formatTotal((600 * _factorValue!).round())}',
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+    ],
+  );
+}
