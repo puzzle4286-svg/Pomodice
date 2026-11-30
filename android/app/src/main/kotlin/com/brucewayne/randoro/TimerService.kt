@@ -28,7 +28,22 @@ class TimerService : Service() {
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Randoro"
         val text = intent?.getStringExtra(EXTRA_TEXT) ?: ""
         val endsAt = intent?.getLongExtra(EXTRA_ENDS_AT, 0L) ?: 0L
-        val notification = build(title, text, endsAt)
+        val mode = intent?.getStringExtra(EXTRA_MODE) ?: "progress"
+        val progress = intent?.getIntExtra(EXTRA_PROGRESS, -1) ?: -1
+        createChannels()
+        val notification = if (mode == "progress") {
+            build(CHANNEL_ID, title, text, endsAt, progress)
+        } else {
+            // Android needs a notification for the service; keep it out of
+            // the way (collapsed, no status bar icon).
+            build(QUIET_CHANNEL_ID, title, "Timer running", 0L, -1)
+        }
+        if (mode == "phase" && intent?.getBooleanExtra(EXTRA_NEW_PHASE, false) == true) {
+            showPhase(
+                intent.getStringExtra(EXTRA_PHASE_TITLE) ?: title,
+                intent.getStringExtra(EXTRA_PHASE_TEXT) ?: "",
+            )
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -50,30 +65,68 @@ class TimerService : Service() {
     }
 
     override fun onDestroy() {
+        getSystemService(NotificationManager::class.java).cancel(PHASE_NOTIFICATION_ID)
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()
     }
 
-    private fun build(title: String, text: String, endsAt: Long): Notification {
+    /** One channel per look; a channel's importance can't change later. */
+    private fun createChannels() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Running timer", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Shown while a timer runs, so it keeps going in the background."
+                    description = "The current phase, its countdown and progress."
                     setShowBadge(false)
                 },
             )
         }
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            packageManager.getLaunchIntentForPackage(packageName)!!.apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-            },
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        return Notification.Builder(this, CHANNEL_ID)
+        if (nm.getNotificationChannel(QUIET_CHANNEL_ID) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(QUIET_CHANNEL_ID, "Running in the background", NotificationManager.IMPORTANCE_MIN).apply {
+                    description = "Required by Android so the timer keeps going in the background."
+                    setShowBadge(false)
+                },
+            )
+        }
+        if (nm.getNotificationChannel(PHASE_CHANNEL_ID) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(PHASE_CHANNEL_ID, "New phase", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Pops up when a new phase starts. Randoro plays its own sound."
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                },
+            )
+        }
+    }
+
+    private fun openApp(): PendingIntent = PendingIntent.getActivity(
+        this,
+        0,
+        packageManager.getLaunchIntentForPackage(packageName)!!.apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+        },
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** Heads-up for a phase that just started; replaces the previous one. */
+    private fun showPhase(title: String, text: String) {
+        val n = Notification.Builder(this, PHASE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_timer)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(openApp())
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(PHASE_NOTIFICATION_ID, n)
+    }
+
+    private fun build(channel: String, title: String, text: String, endsAt: Long, progress: Int): Notification {
+        val open = openApp()
+        return Notification.Builder(this, channel)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setContentTitle(title)
             .setContentText(text)
@@ -89,13 +142,22 @@ class TimerService : Service() {
                     setUsesChronometer(true)
                     setChronometerCountDown(true)
                 }
+                if (progress >= 0) setProgress(1000, progress, false)
             }
             .build()
     }
 
     companion object {
         private const val CHANNEL_ID = "running_timer"
+        private const val QUIET_CHANNEL_ID = "running_quiet"
+        private const val PHASE_CHANNEL_ID = "new_phase"
         private const val NOTIFICATION_ID = 1
+        private const val PHASE_NOTIFICATION_ID = 2
+        const val EXTRA_MODE = "mode"
+        const val EXTRA_PROGRESS = "progress"
+        const val EXTRA_NEW_PHASE = "newPhase"
+        const val EXTRA_PHASE_TITLE = "phaseTitle"
+        const val EXTRA_PHASE_TEXT = "phaseText"
         const val EXTRA_TITLE = "title"
         const val EXTRA_TEXT = "text"
         const val EXTRA_ENDS_AT = "endsAt"

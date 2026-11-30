@@ -6,6 +6,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import '../app/app.dart';
 import '../app/settings.dart';
@@ -14,8 +15,10 @@ import '../engine/timer_run.dart';
 import '../models/dice.dart';
 import '../models/preset.dart';
 import '../util/format.dart';
-import 'home_screen.dart' show phaseIcon;
+import 'home_screen.dart' show PinButton, phaseIcon;
 import '../platform/alerts.dart';
+import '../platform/window.dart';
+import 'layout.dart';
 
 class TimerScreen extends StatefulWidget {
   const TimerScreen({super.key, required this.preset});
@@ -50,40 +53,66 @@ class _TimerScreenState extends State<TimerScreen>
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) => _tick());
     if (!_frames.isActive) _frames.start();
     // With "Start of phase", the first phase gets its sound too.
+    // After the first frame: settings come from the widget tree.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _alert(starting: true);
+      if (!mounted) return;
+      _alert(starting: true);
+      _syncBackground();
     });
-    _syncBackground();
   }
 
   /// Keeps the background service's notification in step with the run
   /// (phase name and a live countdown), or stops it when the run is over.
   /// The service is what keeps the timer going with the app in the
   /// background or the screen off.
-  void _syncBackground() {
+  ///
+  /// [newPhase] marks a phase change, which pops up a notification in
+  /// "New phase" mode while the app isn't on screen.
+  void _syncBackground({bool newPhase = false}) {
     if (_run.finished) {
       stopRunning();
       return;
     }
     final c = _run.current;
     if (c == null) return;
-    final phase = widget.preset.phases[c.index];
-    final name = phase.label.isNotEmpty
-        ? phase.label
-        : '${phaseKindLabel(phase.kind)} phase';
+    _lastSync = DateTime.now();
+    final settings = AppScope.of(context).settings;
+    final mode = settings.notifications;
+    // No pop-ups while the app is in front, or pinned on top (the timer
+    // is already in view then).
+    final quiet = _visible || (isDesktop && settings.alwaysOnTop);
+    final name = _phaseTitle(_run);
+    final count = 'Phase ${c.index + 1} of ${widget.preset.phases.length}';
+    final round = widget.preset.loop ? ' · round ${_run.round}' : '';
     showRunning(
+      mode: mode.name,
       title: widget.preset.name,
-      text: _run.paused
-          ? '$name · paused'
-          : widget.preset.loop
-          ? '$name · round ${_run.round}'
-          : name,
+      text: _run.paused ? '$name · paused' : '$name · $count$round',
       endsAt: _run.endsAt,
+      progress: mode == NotificationMode.progress ? _run.progress : null,
+      newPhase: newPhase && !quiet,
+      appVisible: quiet,
+      endsText: switch (_run.endsAt) {
+        _ when _run.paused => 'paused',
+        final e? =>
+          'ends ${e.hour}:${e.minute.toString().padLeft(2, '0')}:${e.second.toString().padLeft(2, '0')}',
+        null => '',
+      },
+      phaseTitle: name,
+      phaseText: '$count$round · ${widget.preset.name}',
     );
   }
 
+  /// When the notification was last updated, to move its progress bar
+  /// every few seconds.
+  DateTime _lastSync = DateTime.now();
+
+  /// Whether the app is on screen (no phase pop-ups then).
+  bool _visible = true;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _visible = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed) _tick(quiet: true);
   }
 
@@ -91,7 +120,13 @@ class _TimerScreenState extends State<TimerScreen>
     final done = _run.tick();
     if (done > 0) {
       if (!quiet) _alert();
-      _syncBackground();
+      _syncBackground(newPhase: true);
+    } else if (!_run.paused &&
+        !_run.finished &&
+        DateTime.now().difference(_lastSync) > const Duration(seconds: 5) &&
+        AppScope.of(context).settings.notifications ==
+            NotificationMode.progress) {
+      _syncBackground(); // move the progress bar
     }
     if (_run.finished) _stopTicking();
     if (mounted) setState(() {});
@@ -159,6 +194,7 @@ class _TimerScreenState extends State<TimerScreen>
     final color = Color(preset.color);
     final size = MediaQuery.sizeOf(context);
     final landscape = size.width > size.height;
+    final minimal = AppScope.of(context).settings.minimal;
 
     final ring = _Ring(run: _run, color: color, repaint: _frame);
     final info = _Info(run: _run, preset: preset);
@@ -170,6 +206,80 @@ class _TimerScreenState extends State<TimerScreen>
       onAgain: () => setState(_restart),
     );
 
+    // Keyboard: Space pauses or resumes, → skips, Enter runs again when
+    // done. Escape (stop) is handled app-wide.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.space): () {
+          if (!_run.finished) _togglePause();
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () {
+          if (!_run.finished) _skip();
+        },
+        const SingleActivator(LogicalKeyboardKey.enter): () {
+          if (_run.finished) setState(_restart);
+        },
+      },
+      child: Focus(
+        autofocus: true,
+        child: _scaffold(
+          context,
+          preset,
+          color,
+          landscape,
+          minimal,
+          ring,
+          info,
+          controls,
+          theme,
+          scheme,
+        ),
+      ),
+    );
+  }
+
+  Widget _scaffold(
+    BuildContext context,
+    Preset preset,
+    Color color,
+    bool landscape,
+    bool minimal,
+    Widget ring,
+    Widget info,
+    Widget controls,
+    ThemeData theme,
+    ColorScheme scheme,
+  ) {
+    // Tiny desktop window: only the ring (or, in minimal mode, the phase
+    // name). Click it to pause or resume; keys still work.
+    if (isTinyWindow(context)) {
+      return Scaffold(
+        body: SafeArea(
+          child: Tooltip(
+            message: _run.finished
+                ? 'Click to run again'
+                : _run.paused
+                ? 'Click to resume'
+                : 'Click to pause',
+            waitDuration: const Duration(seconds: 1),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _run.finished ? () => setState(_restart) : _togglePause,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: minimal
+                    // Centre: the body hands down loose constraints, so
+                    // the FittedBox alone would sit at the top.
+                    ? Center(
+                        child: FittedBox(child: _Minimal(run: _run)),
+                      )
+                    : ring,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -180,7 +290,8 @@ class _TimerScreenState extends State<TimerScreen>
           ],
         ),
         actions: [
-          if (preset.loop)
+          if (isDesktop) const PinButton(),
+          if (preset.loop && !minimal)
             Padding(
               padding: const EdgeInsets.only(right: 16),
               child: Center(
@@ -195,45 +306,146 @@ class _TimerScreenState extends State<TimerScreen>
             ),
         ],
       ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: landscape
-              ? Row(
-                  children: [
-                    Expanded(child: ring),
-                    const SizedBox(width: 24),
-                    Expanded(
+      // A tap anywhere that isn't a button pauses or resumes.
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _run.finished ? null : _togglePause,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: minimal
+                // Text in the middle of the screen, buttons at the bottom.
+                ? Stack(
+                    children: [
+                      _Minimal(run: _run),
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: controls,
+                        ),
+                      ),
+                    ],
+                  )
+                : landscape
+                ? Row(
+                    children: [
+                      Expanded(child: ring),
+                      const SizedBox(width: 24),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: info),
+                            const SizedBox(height: 16),
+                            controls,
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(child: info),
+                          Expanded(flex: 5, child: ring),
+                          const SizedBox(height: 16),
+                          Expanded(flex: 3, child: info),
                           const SizedBox(height: 16),
                           controls,
                         ],
                       ),
                     ),
-                  ],
-                )
-              : Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(flex: 5, child: ring),
-                        const SizedBox(height: 16),
-                        Expanded(flex: 3, child: info),
-                        const SizedBox(height: 16),
-                        controls,
-                      ],
-                    ),
                   ),
-                ),
+          ),
         ),
       ),
     );
   }
+}
+
+/// Minimal mode: the phase name and which phase it is, nothing else.
+class _Minimal extends StatelessWidget {
+  const _Minimal({required this.run});
+
+  final TimerRun run;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final c = run.current;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _phaseTitle(run),
+            style: theme.textTheme.displaySmall,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            run.finished
+                ? 'All phases finished'
+                : c == null
+                ? ''
+                : 'Phase ${c.index + 1} of ${run.preset.phases.length}',
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          _PausedLabel(
+            paused: run.paused && !run.finished,
+            style: theme.textTheme.titleLarge,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A pause icon under the phase counter while paused. Its space is always
+/// kept, so pausing doesn't shift (or, in the ring, resize) the text above.
+class _PausedLabel extends StatelessWidget {
+  const _PausedLabel({required this.paused, required this.style});
+
+  final bool paused;
+
+  /// Sizes the icon to match this text.
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    return Visibility(
+      visible: paused,
+      maintainSize: true,
+      maintainAnimation: true,
+      maintainState: true,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Icon(
+          Icons.pause_rounded,
+          semanticLabel: 'Paused',
+          size: (style?.fontSize ?? 16) * 1.6,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// "Focus", or "Random phase" when unnamed, or "Done".
+String _phaseTitle(TimerRun run) {
+  if (run.finished) return 'Done';
+  final c = run.current;
+  if (c == null) return '';
+  final phase = run.preset.phases[c.index];
+  return phase.label.isNotEmpty
+      ? phase.label
+      : '${phaseKindLabel(phase.kind)} phase';
 }
 
 /// Progress ring with the countdown in the middle.
@@ -249,14 +461,7 @@ class _Ring extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final c = run.current;
-    final phase = c == null ? null : run.preset.phases[c.index];
-    final title = run.finished
-        ? 'Done'
-        : phase == null
-        ? ''
-        : phase.label.isNotEmpty
-        ? phase.label
-        : '${phaseKindLabel(phase.kind)} phase';
+    final title = _phaseTitle(run);
     return LayoutBuilder(
       builder: (context, box) {
         final d = min(box.maxWidth, box.maxHeight);
@@ -272,9 +477,9 @@ class _Ring extends StatelessWidget {
                 glow: Neon.of(context),
               ),
               child: Padding(
-                padding: EdgeInsets.all(d * 0.14),
+                // The text grows and shrinks with the ring.
+                padding: EdgeInsets.all(d * 0.17),
                 child: FittedBox(
-                  fit: BoxFit.scaleDown,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -301,12 +506,15 @@ class _Ring extends StatelessWidget {
                       Text(
                         run.finished
                             ? 'All phases finished'
-                            : run.paused
-                            ? 'Paused'
                             : 'Phase ${c!.index + 1} of ${run.preset.phases.length}',
-                        style: theme.textTheme.bodySmall?.copyWith(
+                        // Big enough to read when the ring is small.
+                        style: theme.textTheme.titleLarge?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
+                      ),
+                      _PausedLabel(
+                        paused: run.paused && !run.finished,
+                        style: theme.textTheme.titleLarge,
                       ),
                     ],
                   ),
@@ -337,7 +545,8 @@ class _RingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 10.0;
+    // Thicker on big rings so it keeps its weight.
+    final stroke = max(10.0, size.shortestSide * 0.016);
     final rect = Offset.zero & size;
     final arc = rect.deflate(stroke / 2 + (glow ? 8 : 0));
     canvas.drawArc(

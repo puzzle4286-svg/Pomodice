@@ -10,6 +10,7 @@ import '../app/app.dart';
 import '../app/settings.dart';
 import 'dice_editor.dart';
 import 'expandable_wrap.dart';
+import 'layout.dart';
 import 'sound_picker_screen.dart';
 import 'home_screen.dart' show contentMaxWidth, phaseIcon;
 
@@ -190,6 +191,80 @@ class _PhaseSheetState extends State<_PhaseSheet> {
     final scheme = theme.colorScheme;
     final editing = widget.initial != null;
 
+    final general = <Widget>[
+      SegmentedButton<PhaseKind>(
+        showSelectedIcon: false,
+        segments: [
+          for (final k in PhaseKind.values)
+            ButtonSegment(
+              value: k,
+              icon: Icon(phaseIcon(k)),
+              label: Text(phaseKindLabel(k)),
+            ),
+        ],
+        selected: {_kind},
+        onSelectionChanged: (s) {
+          HapticFeedback.selectionClick();
+          setState(() => _kind = s.first);
+        },
+      ),
+      const SizedBox(height: 8),
+      Text(
+        switch (_kind) {
+          PhaseKind.fixed => 'Always the same length.',
+          PhaseKind.random =>
+            'A new length is rolled each time this phase starts.',
+          PhaseKind.multiply =>
+            'Takes the length of the phase before and multiplies it.',
+        },
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+      if (_kind == PhaseKind.multiply && !widget.hasPrevious) ...[
+        const SizedBox(height: 4),
+        Text(
+          'There is no phase before this one in the first round, so it will last 1 second there.',
+          style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+        ),
+      ],
+      const SizedBox(height: 16),
+      TextField(
+        controller: _label,
+        maxLength: 30,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(
+          labelText: 'Name (optional)',
+          hintText: 'e.g. Focus',
+          border: OutlineInputBorder(),
+        ),
+      ),
+    ];
+    final kindEditor = AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      alignment: Alignment.topCenter,
+      child: switch (_kind) {
+        PhaseKind.fixed => _fixedEditor(theme),
+        PhaseKind.random => _randomEditor(theme),
+        PhaseKind.multiply => _multiplyEditor(theme),
+      },
+    );
+    final alerts = <Widget>[
+      const SizedBox(height: 24),
+      _soundTile(theme),
+      _vibrationTile(),
+      if (editing) ...[
+        const SizedBox(height: 24),
+        TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: scheme.error),
+          icon: const Icon(Icons.delete_outline),
+          label: const Text('Delete phase'),
+          onPressed: () => Navigator.pop(context, (phase: null, delete: true)),
+        ),
+      ],
+    ];
+
     return Scaffold(
       appBar: AppBar(
         title: Text(editing ? 'Edit phase' : 'Add phase'),
@@ -202,95 +277,38 @@ class _PhaseSheetState extends State<_PhaseSheet> {
       ),
       body: SafeArea(
         // Top-aligned: short types (Fixed) must not float to the middle.
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: contentMaxWidth),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SegmentedButton<PhaseKind>(
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final k in PhaseKind.values)
-                        ButtonSegment(
-                          value: k,
-                          icon: Icon(phaseIcon(k)),
-                          label: Text(phaseKindLabel(k)),
-                        ),
-                    ],
-                    selected: {_kind},
-                    onSelectionChanged: (s) {
-                      HapticFeedback.selectionClick();
-                      setState(() => _kind = s.first);
-                    },
+        child: isWide(context)
+            ? WideColumns(
+                left: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 0, 32),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [...general, ...alerts],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    switch (_kind) {
-                      PhaseKind.fixed => 'Always the same length.',
-                      PhaseKind.random =>
-                        'A new length is rolled each time this phase starts.',
-                      PhaseKind.multiply =>
-                        'Takes the length of the phase before and multiplies it.',
-                    },
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                ),
+                right: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(0, 8, 16, 32),
+                  child: kindEditor,
+                ),
+              )
+            : Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: contentMaxWidth),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ...general,
+                        const SizedBox(height: 8),
+                        kindEditor,
+                        ...alerts,
+                      ],
                     ),
                   ),
-                  if (_kind == PhaseKind.multiply && !widget.hasPrevious) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'There is no phase before this one in the first round, so it will last 1 second there.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.error,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _label,
-                    maxLength: 30,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                      labelText: 'Name (optional)',
-                      hintText: 'e.g. Focus',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOut,
-                    alignment: Alignment.topCenter,
-                    child: switch (_kind) {
-                      PhaseKind.fixed => _fixedEditor(theme),
-                      PhaseKind.random => _randomEditor(theme),
-                      PhaseKind.multiply => _multiplyEditor(theme),
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                  _soundTile(theme),
-                  _vibrationTile(),
-                  if (editing) ...[
-                    const SizedBox(height: 24),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: scheme.error,
-                      ),
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('Delete phase'),
-                      onPressed: () =>
-                          Navigator.pop(context, (phase: null, delete: true)),
-                    ),
-                  ],
-                ],
+                ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -334,7 +352,8 @@ class _PhaseSheetState extends State<_PhaseSheet> {
       leading: const Icon(Icons.vibration),
       title: Text(title),
       subtitle: Text(
-        _vibration == null ? 'Default (${global.label})' : _vibration!.label,
+        (_vibration == null ? 'Default (${global.label})' : _vibration!.label) +
+            (isMobilePlatform ? '' : '\nNo effect on desktop'),
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () async {

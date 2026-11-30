@@ -1,5 +1,6 @@
 // Swipe right to duplicate, swipe left to delete (after confirming).
-// Used for timer cards and phase rows; works with touch and mouse drag.
+// Right-click (or two-finger tap) opens the same actions as a menu, for
+// mice. Used for timer cards and phase rows.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,9 +12,13 @@ class SwipeActions extends StatelessWidget {
     required this.onDuplicate,
     required this.confirmDelete,
     required this.onDelete,
+    this.onEdit,
     this.margin = EdgeInsets.zero,
     this.radius = 12,
   });
+
+  /// Shown first in the right-click menu when set.
+  final VoidCallback? onEdit;
 
   final Widget child;
   final VoidCallback onDuplicate;
@@ -85,8 +90,52 @@ class SwipeActions extends StatelessWidget {
         return confirmDelete();
       },
       onDismissed: (_) => onDelete(),
-      child: child,
+      child: GestureDetector(
+        onSecondaryTapUp: (d) => _menu(context, d.globalPosition),
+        child: child,
+      ),
     );
+  }
+
+  Future<void> _menu(BuildContext context, Offset at) async {
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final scheme = Theme.of(context).colorScheme;
+    PopupMenuItem<String> item(
+      String v,
+      IconData icon,
+      String label, [
+      Color? color,
+    ]) => PopupMenuItem(
+      value: v,
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 12),
+          Text(label, style: TextStyle(color: color)),
+        ],
+      ),
+    );
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        at & Size.zero,
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        if (onEdit != null) item('edit', Icons.edit_outlined, 'Edit'),
+        item('duplicate', Icons.copy_outlined, 'Duplicate'),
+        item('delete', Icons.delete_outline, 'Delete', scheme.error),
+      ],
+    );
+    switch (choice) {
+      case 'edit':
+        onEdit?.call();
+      case 'duplicate':
+        onDuplicate();
+      case 'delete':
+        if (await confirmDelete()) onDelete();
+    }
   }
 }
 

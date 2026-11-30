@@ -5,14 +5,107 @@
 #include <gdk/gdkx.h>
 #endif
 
+#include <cstring>
+
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  FlMethodChannel* window_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+// Smallest app area: a square just big enough for the timer ring. It
+// grows to the title bar's own minimum width, so it stays square.
+static int min_side = 160;
+
+// The window's size and position are kept in a small file of their own,
+// read before the window is shown so it opens where it was closed.
+static gchar* window_state_path() {
+  return g_build_filename(g_get_user_data_dir(), APPLICATION_ID, "window.ini",
+                          nullptr);
+}
+
+static void restore_window_state(GtkWindow* window) {
+  g_autofree gchar* path = window_state_path();
+  g_autoptr(GKeyFile) file = g_key_file_new();
+  if (!g_key_file_load_from_file(file, path, G_KEY_FILE_NONE, nullptr)) {
+    gtk_window_set_default_size(window, 1280, 720);
+    gtk_window_set_position(window, GTK_WIN_POS_CENTER);
+    return;
+  }
+  gint w = g_key_file_get_integer(file, "window", "width", nullptr);
+  // (Sizes below the minimum fall back to the default.)
+  gint h = g_key_file_get_integer(file, "window", "height", nullptr);
+  gtk_window_set_default_size(window, w >= min_side ? w : 1280,
+                              h >= min_side ? h : 720);
+  if (g_key_file_has_key(file, "window", "x", nullptr)) {
+    gtk_window_move(window, g_key_file_get_integer(file, "window", "x", nullptr),
+                    g_key_file_get_integer(file, "window", "y", nullptr));
+  }
+  if (g_key_file_get_boolean(file, "window", "maximized", nullptr)) {
+    gtk_window_maximize(window);
+  }
+}
+
+// On close: remember the size and position (the last normal ones when
+// maximized, so un-maximizing later still looks right).
+static gboolean save_window_state(GtkWidget* widget, GdkEvent*, gpointer) {
+  GtkWindow* window = GTK_WINDOW(widget);
+  g_autofree gchar* path = window_state_path();
+  g_autoptr(GKeyFile) file = g_key_file_new();
+  g_key_file_load_from_file(file, path, G_KEY_FILE_NONE, nullptr);
+  gboolean maximized = gtk_window_is_maximized(window);
+  g_key_file_set_boolean(file, "window", "maximized", maximized);
+  if (!maximized) {
+    gint x, y, w, h;
+    gtk_window_get_position(window, &x, &y);
+    gtk_window_get_size(window, &w, &h);
+    g_key_file_set_integer(file, "window", "x", x);
+    g_key_file_set_integer(file, "window", "y", y);
+    g_key_file_set_integer(file, "window", "width", w);
+    g_key_file_set_integer(file, "window", "height", h);
+  }
+  g_autofree gchar* dir = g_path_get_dirname(path);
+  g_mkdir_with_parents(dir, 0700);
+  g_key_file_save_to_file(file, path, nullptr);
+  return FALSE;  // carry on closing
+}
+
+// "randoro/window" channel. present: bring the window forward, using the
+// notification's activation token or else the X server's current time, so
+// GNOME gives it focus instead of only saying "Randoro is ready".
+static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
+                             gpointer user_data) {
+  GtkWindow* window = GTK_WINDOW(user_data);
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (strcmp(fl_method_call_get_name(call), "present") == 0) {
+    // A notification's activation token, when there is one, is what the
+    // desktop accepts as "the user asked for this window".
+    FlValue* args = fl_method_call_get_args(call);
+    FlValue* token = args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
+                         ? fl_value_lookup_string(args, "token")
+                         : nullptr;
+    if (token != nullptr && fl_value_get_type(token) == FL_VALUE_TYPE_STRING) {
+      gtk_window_set_startup_id(window, fl_value_get_string(token));
+    }
+    gtk_window_deiconify(window);
+    guint32 time = GDK_CURRENT_TIME;
+#ifdef GDK_WINDOWING_X11
+    GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window));
+    if (gdk_window != nullptr && GDK_IS_X11_WINDOW(gdk_window)) {
+      time = gdk_x11_get_server_time(gdk_window);
+    }
+#endif
+    gtk_window_present_with_time(window, time);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  fl_method_call_respond(call, response, nullptr);
+}
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
@@ -52,7 +145,16 @@ static void my_application_activate(GApplication* application) {
     gtk_window_set_title(window, "Randoro");
   }
 
-  gtk_window_set_default_size(window, 1280, 720);
+  if (use_header_bar) {
+    GtkWidget* bar = gtk_window_get_titlebar(window);
+    gint bar_min = 0;
+    gtk_widget_get_preferred_width(bar, &bar_min, nullptr);
+    min_side = MAX(min_side, bar_min);
+  }
+
+  restore_window_state(window);
+  g_signal_connect(window, "delete-event", G_CALLBACK(save_window_state),
+                   nullptr);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
@@ -64,6 +166,9 @@ static void my_application_activate(GApplication* application) {
   // for transparent.
   gdk_rgba_parse(&background_color, "#000000");
   fl_view_set_background_color(view, &background_color);
+  // The minimum goes on the app area, not the window, so title bar and
+  // shadows don't eat into it.
+  gtk_widget_set_size_request(GTK_WIDGET(view), min_side, min_side);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
@@ -74,6 +179,13 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->window_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "randoro/window", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->window_channel,
+                                            window_method_cb, window, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -121,6 +233,7 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->window_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

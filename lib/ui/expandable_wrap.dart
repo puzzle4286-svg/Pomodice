@@ -14,11 +14,15 @@ class ExpandableWrap extends StatefulWidget {
     required this.itemExtent,
     required this.children,
     this.selectedIndex = -1,
+    this.labelStyle,
   });
 
   static const double spacing = 8;
 
   final String label;
+
+  /// Defaults to labelLarge.
+  final TextStyle? labelStyle;
 
   /// Width of every child.
   final double itemExtent;
@@ -51,7 +55,10 @@ class _ExpandableWrapState extends State<ExpandableWrap> {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
                 children: [
-                  Text(widget.label, style: theme.textTheme.labelLarge),
+                  Text(
+                    widget.label,
+                    style: widget.labelStyle ?? theme.textTheme.labelLarge,
+                  ),
                   const SizedBox(width: 4),
                   // Points right when closed, down when open.
                   AnimatedRotation(

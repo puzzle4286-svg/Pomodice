@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,10 +7,13 @@ import 'package:randoro/app/app.dart';
 import 'package:randoro/app/settings.dart';
 import 'package:randoro/data/preset_store.dart';
 import 'package:randoro/models/preset.dart';
+import 'package:randoro/ui/home_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fixtures.dart';
+
 Future<void> pumpApp(WidgetTester tester, Size size) async {
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues({'presets': legacyPresetsJson()});
   final prefs = await SharedPreferences.getInstance();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -20,6 +25,139 @@ Future<void> pumpApp(WidgetTester tester, Size size) async {
 }
 
 void main() {
+  testWidgets('tiny desktop window: timer is only the ring', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    await pumpApp(tester, const Size(200, 200));
+    // Home lays itself out small (no scaling) with a small add button.
+    expect(find.text('Random focus'), findsOneWidget);
+    expect(find.text('New timer'), findsNothing);
+    expect(find.byTooltip('New timer (Ctrl+N)'), findsOneWidget);
+    await tester.tap(find.text('Random focus'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Stop'), findsNothing);
+    expect(find.text('Pause'), findsNothing);
+    expect(find.text('Focus'), findsOneWidget);
+    // Clicking the ring pauses.
+    await tester.tap(find.text('Focus'));
+    await tester.pump();
+    expect(
+      tester
+          .widget<Visibility>(
+            find.ancestor(
+              of: find.byIcon(Icons.pause_rounded),
+              matching: find.byType(Visibility),
+            ),
+          )
+          .visible,
+      isTrue,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Random focus'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop: card grid, right-click menu, two columns, Escape', (
+    tester,
+  ) async {
+    await pumpApp(tester, const Size(1280, 800));
+    // Both example cards sit side by side.
+    expect(
+      tester.getTopLeft(find.text('Random focus')).dy,
+      tester.getTopLeft(find.text('Dice drill')).dy,
+    );
+
+    // Right-click opens the actions menu; Duplicate adds a copy.
+    await tester.tap(find.text('Dice drill'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsOneWidget);
+    await tester.tap(find.text('Duplicate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dice drill copy'), findsOneWidget);
+
+    // Drag the copy onto the first card to move it there.
+    final handle = find.descendant(
+      of: find.ancestor(
+        of: find.text('Dice drill copy'),
+        matching: find.byType(PresetCard),
+      ),
+      matching: find.byIcon(Icons.drag_indicator),
+    );
+    final g = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump(const Duration(milliseconds: 50));
+    await g.moveTo(tester.getCenter(find.text('Random focus')));
+    await tester.pump();
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Dice drill copy')).dx,
+      lessThan(tester.getTopLeft(find.text('Random focus')).dx),
+    );
+
+    // Settings in two columns; Escape goes back.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Alerts')).dy,
+      tester.getTopLeft(find.text('Theme')).dy,
+    );
+    expect(
+      find.textContaining('no effect on desktop'),
+      findsNothing,
+    ); // test runs as Android
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsNothing);
+
+    // Timer editor: details left, phases right.
+    await tester.longPress(find.text('Random focus'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Phases')).dx,
+      greaterThan(tester.getTopRight(find.text('Loop')).dx),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit timer'), findsNothing);
+  });
+
+  testWidgets('minimal mode shows only phase, number and buttons', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'minimal': true,
+      'presets': legacyPresetsJson(),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      RandoroApp(settings: AppSettings(prefs), store: PresetStore(prefs)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Random focus'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Focus'), findsOneWidget);
+    expect(find.text('Phase 1 of 2'), findsOneWidget);
+    expect(find.text('Stop'), findsOneWidget);
+    expect(find.text('Pause'), findsOneWidget);
+    expect(find.text('Skip'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^\d+:\d\d:\d\d$')), findsNothing);
+    expect(find.textContaining('Round'), findsNothing);
+    expect(
+      find.byType(CustomPaint).evaluate().where((e) {
+        final w = e.widget as CustomPaint;
+        return w.painter.runtimeType.toString() == '_RingPainter';
+      }),
+      isEmpty,
+    );
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+  });
+
   for (final size in const [Size(390, 844), Size(900, 408), Size(1280, 800)]) {
     testWidgets('home, editor, phase sheet and timer fit at $size', (
       tester,
@@ -87,6 +225,157 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('tiny window in minimal mode: text is centred', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    SharedPreferences.setMockInitialValues({
+      'minimal': true,
+      'presets': legacyPresetsJson(),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    tester.view.physicalSize = const Size(300, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      RandoroApp(settings: AppSettings(prefs), store: PresetStore(prefs)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Random focus'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Pause'), findsNothing);
+    final c = tester.getCenter(find.text('Phase 1 of 2'));
+    expect(c.dx, closeTo(150, 2));
+    expect(c.dy, closeTo(200, 40));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('P toggles the pin, except while typing', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    await pumpApp(tester, const Size(1280, 800));
+    final settings = tester
+        .widget<RandoroApp>(find.byType(RandoroApp))
+        .settings;
+    expect(settings.alwaysOnTop, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+    await tester.pump();
+    expect(settings.alwaysOnTop, isTrue);
+    // On another screen too.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+    await tester.pump();
+    expect(settings.alwaysOnTop, isFalse);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    // Typing in a field: no toggle.
+    await tester.tap(find.text('New timer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(TextField).first);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+    await tester.pump();
+    expect(settings.alwaysOnTop, isFalse);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('fresh install starts with Pomodice and Study Timer', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      RandoroApp(settings: AppSettings(prefs), store: PresetStore(prefs)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pomodice'), findsOneWidget);
+    expect(find.text('Study Timer'), findsOneWidget);
+    expect(find.text('2 timers'), findsOneWidget);
+  });
+
+  for (final size in const [Size(390, 844), Size(1280, 800)]) {
+    testWidgets('edit timer has a delete button at $size', (tester) async {
+      await pumpApp(tester, size);
+      await tester.longPress(find.text('Dice drill'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Delete timer'),
+        100,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Delete timer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete Dice drill?'), findsOneWidget);
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Edit timer'), findsNothing);
+      expect(find.text('Dice drill'), findsNothing);
+      expect(find.text('Random focus'), findsOneWidget);
+    });
+  }
+
+  testWidgets('new timers have no delete button', (tester) async {
+    await pumpApp(tester, const Size(390, 844));
+    await tester.tap(find.text('New timer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete timer'), findsNothing);
+  });
+
+  testWidgets('a timer always has at least one phase', (tester) async {
+    await pumpApp(tester, const Size(1280, 800));
+    // New timer with a name but no phases can't be saved.
+    await tester.tap(find.text('New timer'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Empty');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    expect(find.text('Add at least one phase.'), findsOneWidget);
+    expect(find.text('New timer'), findsWidgets); // still in the editor
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    if (find.text('Discard').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+    }
+
+    // Dice drill: delete one phase, then the last one is kept.
+    await tester.longPress(find.text('Dice drill'));
+    await tester.pumpAndSettle();
+    Future<void> delete(String phase) async {
+      await tester.tap(find.text(phase), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
+    }
+
+    await delete('Hold');
+    expect(find.text('Delete Hold?'), findsOneWidget);
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Hold'), findsNothing);
+    await delete('Warm up');
+    expect(find.textContaining('needs at least one phase'), findsOneWidget);
+    expect(find.text('Warm up'), findsOneWidget);
+  });
+
+  testWidgets('tapping anywhere on the timer pauses and resumes', (
+    tester,
+  ) async {
+    await pumpApp(tester, const Size(390, 844));
+    await tester.tap(find.text('Random focus'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Pause'), findsOneWidget);
+    // An empty spot well away from the buttons and the ring's text.
+    await tester.tapAt(const Offset(20, 120));
+    await tester.pump();
+    expect(find.text('Resume'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 120));
+    await tester.pump();
+    expect(find.text('Pause'), findsOneWidget);
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('swipe duplicates and deletes timers and phases', (tester) async {
     await pumpApp(tester, const Size(390, 844));

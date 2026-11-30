@@ -10,6 +10,7 @@ import '../app/theme/house_theme.dart';
 import '../models/dice.dart';
 import '../models/preset.dart';
 import '../util/format.dart';
+import 'layout.dart';
 import 'home_screen.dart' show contentMaxWidth, phaseIcon;
 import 'expandable_wrap.dart';
 import 'phase_sheet.dart';
@@ -61,6 +62,10 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
       ).showSnackBar(const SnackBar(content: Text('Give the timer a name.')));
       return;
     }
+    if (_phases.isEmpty) {
+      _needsPhase('Add at least one phase.');
+      return;
+    }
     Navigator.pop(
       context,
       Preset(
@@ -73,6 +78,30 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
     );
   }
 
+  Future<void> _delete() async {
+    final p = widget.initial!;
+    final store = AppScope.of(context).store;
+    final nav = Navigator.of(context);
+    final ok = await confirmDeleteDialog(
+      context,
+      title: 'Delete ${p.name}?',
+      message: 'The timer and all its phases will be removed.',
+    );
+    if (!ok) return;
+    await store.delete(p.id);
+    nav.pop(); // no result: nothing to save
+  }
+
+  /// A timer always keeps at least one phase.
+  void _needsPhase(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  static const _lastPhase =
+      'A timer needs at least one phase. Add another before deleting this one.';
+
   Future<void> _editPhase(int? index) async {
     final r = await showPhaseEditor(
       context,
@@ -81,6 +110,7 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
       hasPrevious: (index ?? _phases.length) > 0,
     );
     if (r == null) return;
+    if (r.delete && _phases.length == 1) return _needsPhase(_lastPhase);
     _touch(() {
       if (r.delete && index != null) {
         _phases.removeAt(index);
@@ -119,10 +149,101 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final color = Color(_color);
     final ranges = presetRanges(
       Preset(id: '', name: '', loop: _loop, phases: _phases),
     );
+
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _name,
+          autofocus: widget.initial == null,
+          maxLength: 40,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Name',
+            hintText: 'e.g. Random focus',
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (_) => _dirty = true,
+        ),
+        const SizedBox(height: 8),
+        ExpandableWrap(
+          label: 'Colour',
+          itemExtent: 40,
+          selectedIndex: timerColors.indexOf(_color),
+          children: [
+            for (final c in timerColors)
+              _Swatch(
+                color: c,
+                selected: c == _color,
+                onTap: () => _touch(() => _color = c),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Loop'),
+          subtitle: Text(
+            _loop
+                ? 'Starts again after the last phase'
+                : 'Stops after the last phase',
+          ),
+          value: _loop,
+          onChanged: (v) => _touch(() => _loop = v),
+        ),
+      ],
+    );
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Phases',
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: scheme.primary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          _phases.isEmpty
+              ? 'Add a phase to get started.'
+              : formatRange(ranges.low, ranges.high),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+    // Last on the page, as in the house style; only for saved timers.
+    final delete = widget.initial == null
+        ? null
+        // Full width with the label centred, like Delete phase.
+        : Padding(
+            padding: const EdgeInsets.only(top: 24),
+            child: TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: scheme.error),
+              onPressed: _delete,
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Delete timer'),
+            ),
+          );
+    Widget phaseList(EdgeInsets padding, Widget header, {Widget? footer}) =>
+        ReorderableListView.builder(
+          buildDefaultDragHandles: false,
+          padding: padding,
+          header: header,
+          footer: footer,
+          itemCount: _phases.length,
+          onReorderItem: (a, b) => _touch(() {
+            _phases.insert(b, _phases.removeAt(a));
+          }),
+          itemBuilder: _phaseRow,
+        );
 
     return PopScope(
       canPop: !_dirty,
@@ -147,159 +268,121 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
           label: const Text('Add phase'),
         ),
         body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: contentMaxWidth),
-              child: ReorderableListView.builder(
-                buildDefaultDragHandles: false,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                header: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      controller: _name,
-                      autofocus: widget.initial == null,
-                      maxLength: 40,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        labelText: 'Name',
-                        hintText: 'e.g. Random focus',
-                        border: OutlineInputBorder(),
+          child: isWide(context)
+              ? WideColumns(
+                  left: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 0, 32),
+                    children: [details, ?delete],
+                  ),
+                  right: phaseList(
+                    const EdgeInsets.fromLTRB(0, 8, 16, 96),
+                    heading,
+                  ),
+                )
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: contentMaxWidth,
+                    ),
+                    child: phaseList(
+                      const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          details,
+                          const SizedBox(height: 16),
+                          heading,
+                        ],
                       ),
-                      onChanged: (_) => _dirty = true,
+                      footer: delete,
                     ),
-                    const SizedBox(height: 8),
-                    ExpandableWrap(
-                      label: 'Colour',
-                      itemExtent: 40,
-                      selectedIndex: timerColors.indexOf(_color),
-                      children: [
-                        for (final c in timerColors)
-                          _Swatch(
-                            color: c,
-                            selected: c == _color,
-                            onTap: () => _touch(() => _color = c),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Loop'),
-                      subtitle: Text(
-                        _loop
-                            ? 'Starts again after the last phase'
-                            : 'Stops after the last phase',
-                      ),
-                      value: _loop,
-                      onChanged: (v) => _touch(() => _loop = v),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Phases',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: scheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _phases.isEmpty
-                          ? 'Add a phase to get started.'
-                          : formatRange(ranges.low, ranges.high),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
+                  ),
                 ),
-                itemCount: _phases.length,
-                onReorderItem: (a, b) => _touch(() {
-                  _phases.insert(b, _phases.removeAt(a));
-                }),
-                itemBuilder: (context, i) {
-                  final p = _phases[i];
-                  final r = ranges.phases[i];
-                  final orphan = p is MultiplyPhase && i == 0;
-                  return SwipeActions(
-                    key: ObjectKey(p),
-                    margin: const EdgeInsets.only(bottom: 6),
-                    radius: 4,
-                    onDuplicate: () => _touch(
-                      () => _phases.insert(i + 1, Phase.fromJson(p.toJson())),
-                    ),
-                    confirmDelete: () => confirmDeleteDialog(
-                      context,
-                      title: p.label.isEmpty
-                          ? 'Delete this phase?'
-                          : 'Delete ${p.label}?',
-                      message: 'The phase will be removed from this timer.',
-                    ),
-                    onDelete: () => _touch(() => _phases.removeAt(i)),
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(4),
-                          onTap: () => _editPhase(i),
-                          onLongPress: () => _editPhase(i),
-                          child: EntryStrip(
-                            color: color,
-                            padding: const EdgeInsets.fromLTRB(12, 6, 0, 6),
-                            child: Row(
-                              children: [
-                                Icon(phaseIcon(p.kind), size: 20),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        p.label.isEmpty
-                                            ? '${phaseKindLabel(p.kind)} phase'
-                                            : p.label,
-                                        style: theme.textTheme.titleSmall,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      Text(
-                                        orphan
-                                            ? '${phaseSummary(p)} · needs a phase before it${_loop ? ' (1s in round 1)' : ''}'
-                                            : '${phaseSummary(p)} · ${formatRange(r.low, r.high)}',
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              color: orphan
-                                                  ? scheme.error
-                                                  : scheme.onSurfaceVariant,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                ReorderableDragStartListener(
-                                  index: i,
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(8),
-                                    child: Icon(
-                                      Icons.drag_indicator,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+        ),
+      ),
+    );
+  }
+
+  Widget _phaseRow(BuildContext context, int i) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final color = Color(_color);
+    final ranges = presetRanges(
+      Preset(id: '', name: '', loop: _loop, phases: _phases),
+    );
+    final p = _phases[i];
+    final r = ranges.phases[i];
+    final orphan = p is MultiplyPhase && i == 0;
+    return SwipeActions(
+      key: ObjectKey(p),
+      onEdit: () => _editPhase(i),
+      margin: const EdgeInsets.only(bottom: 6),
+      radius: 4,
+      onDuplicate: () =>
+          _touch(() => _phases.insert(i + 1, Phase.fromJson(p.toJson()))),
+      confirmDelete: () async {
+        if (_phases.length == 1) {
+          _needsPhase(_lastPhase);
+          return false;
+        }
+        return confirmDeleteDialog(
+          context,
+          title: p.label.isEmpty ? 'Delete this phase?' : 'Delete ${p.label}?',
+          message: 'The phase will be removed from this timer.',
+        );
+      },
+      onDelete: () => _touch(() => _phases.removeAt(i)),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(4),
+            onTap: () => _editPhase(i),
+            onLongPress: () => _editPhase(i),
+            child: EntryStrip(
+              color: color,
+              padding: const EdgeInsets.fromLTRB(12, 6, 0, 6),
+              child: Row(
+                children: [
+                  Icon(phaseIcon(p.kind), size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          p.label.isEmpty
+                              ? '${phaseKindLabel(p.kind)} phase'
+                              : p.label,
+                          style: theme.textTheme.titleSmall,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          orphan
+                              ? '${phaseSummary(p)} · needs a phase before it${_loop ? ' (1s in round 1)' : ''}'
+                              : '${phaseSummary(p)} · ${formatRange(r.low, r.high)}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: orphan
+                                ? scheme.error
+                                : scheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
+                      ],
+                    ),
+                  ),
+                  ReorderableDragStartListener(
+                    index: i,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Icon(
+                        Icons.drag_indicator,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
-                  );
-                },
+                  ),
+                ],
               ),
             ),
           ),

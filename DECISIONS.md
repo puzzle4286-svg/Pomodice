@@ -51,3 +51,50 @@
   lock and a countdown notification keeps loops going with the screen off.
 - **Permissions page** in Settings; tapping an allowed one opens the phone's
   settings so it can be turned off again.
+
+## 2026-11-30 – Desktop layout
+
+- From 900 px wide (`lib/ui/layout.dart`): home shows timers as a card grid
+  (min 340 px per card, drag a handle onto another card to move it); timer
+  editor, phase editor and Settings split into two columns. Content caps at
+  1600 px. Phones keep the single column.
+- Mouse: right-click a card or phase row for Edit / Duplicate / Delete
+  (swiping still works).
+- Keyboard: Escape goes back (asks first if there are unsaved changes);
+  timer screen Space = pause/resume, → = skip, Enter = run again; home
+  Ctrl+N = new timer.
+- Desktop shows vibration settings with a note that they have no effect
+  there; the Phone/Permissions section is hidden.
+- Linux window minimum 380 × 560.
+- **window_manager** for the desktop window: minimum 380 × 560 (replaces
+  the Linux-only size request), size and position remembered in
+  `ui.window.*` prefs (not in backups; position is ignored on Wayland),
+  Always on top (Settings → Timer, and a pin on the timer screen), and
+  clicking a notification brings the window forward where the desktop
+  allows it.
+- Desktop notifications via flutter_local_notifications, only while the
+  window isn't in front; silent, since Randoro plays its own sound.
+  One per new phase. Progress (live countdown and bar) is phone only: on
+  desktop its button is greyed out and a stored Progress acts as New
+  phase, so a backup from the phone still works.
+- **Known Flutter bug (debug builds only):** on Linux under X11 (which we
+  force, see above) the engine copies each frame through the CPU. When the
+  window grows and no frame of the new size arrives within 100 ms, it
+  uploads the old, smaller pixel buffer as if it were window-sized and
+  reads past its end (segfault in Mesa, e.g. smallest window -> maximized).
+  Debug builds are slow enough to hit this; release builds kept up in 18 of
+  18 tiny -> maximized jumps. Running Dart on its own thread doesn't help;
+  the software renderer avoids it but costs ~150 % CPU. Engine code:
+  `fl_compositor_opengl.cc`, `fl_compositor_opengl_render`.
+  `RANDORO_DEBUG_START=<n>` (debug builds) opens timer n at launch, for
+  testing window behaviour.
+- Small windows are laid out small, never scaled: tighter margins, a
+  small add button and a slimmer header on home below 360 wide or 400
+  tall; the custom-dice row stacks below 300 wide. The timer shows only
+  its ring when its normal layout doesn't fit (landscape under 480 × 260,
+  portrait under 300 × 420); its text and stroke grow with the ring.
+  Home cards fill each row: as many columns as fit at 300 px (never more
+  than there are cards); every card has the same width, so a short last
+  row keeps its empty slots. Smallest window:
+  a square app area (Linux: the title bar's own minimum width, about
+  208 px; macOS/Windows 200 × 230 including the title bar).

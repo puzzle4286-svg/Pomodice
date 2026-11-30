@@ -200,54 +200,64 @@ class _TermRow extends StatelessWidget {
       FilteringTextInputFormatter.digitsOnly,
       LengthLimitingTextInputFormatter(5),
     ];
-    return Row(
-      children: [
-        _Stepper(
-          value: row.count,
-          min: 1,
-          max: 99,
-          label: '${row.count}',
-          semantics: 'How many',
-          onChanged: (v) {
-            row.count = v;
-            onChanged();
-          },
+    final stepper = _Stepper(
+      value: row.count,
+      min: 1,
+      max: 99,
+      label: '${row.count}',
+      semantics: 'How many',
+      onChanged: (v) {
+        row.count = v;
+        onChanged();
+      },
+    );
+    final times = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Text('×', style: theme.textTheme.titleMedium),
+    );
+    final range = [
+      Expanded(
+        child: TextField(
+          controller: row.min,
+          decoration: deco('From'),
+          keyboardType: TextInputType.number,
+          inputFormatters: numbers,
+          textAlign: TextAlign.center,
+          onChanged: (_) => onChanged(),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Text('×', style: theme.textTheme.titleMedium),
+      ),
+      const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 6),
+        child: Text('–'),
+      ),
+      Expanded(
+        child: TextField(
+          controller: row.max,
+          decoration: deco('To'),
+          keyboardType: TextInputType.number,
+          inputFormatters: numbers,
+          textAlign: TextAlign.center,
+          onChanged: (_) => onChanged(),
         ),
-        Expanded(
-          child: TextField(
-            controller: row.min,
-            decoration: deco('From'),
-            keyboardType: TextInputType.number,
-            inputFormatters: numbers,
-            textAlign: TextAlign.center,
-            onChanged: (_) => onChanged(),
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 6),
-          child: Text('–'),
-        ),
-        Expanded(
-          child: TextField(
-            controller: row.max,
-            decoration: deco('To'),
-            keyboardType: TextInputType.number,
-            inputFormatters: numbers,
-            textAlign: TextAlign.center,
-            onChanged: (_) => onChanged(),
-          ),
-        ),
-        IconButton(
-          tooltip: 'Remove',
-          visualDensity: VisualDensity.compact,
-          icon: Icon(Icons.close, color: scheme.onSurfaceVariant),
-          onPressed: onRemove,
-        ),
-      ],
+      ),
+    ];
+    final remove = IconButton(
+      tooltip: 'Remove',
+      visualDensity: VisualDensity.compact,
+      icon: Icon(Icons.close, color: scheme.onSurfaceVariant),
+      onPressed: onRemove,
+    );
+    // Narrow: count and remove on one line, the range under it.
+    return LayoutBuilder(
+      builder: (context, box) => box.maxWidth < 300
+          ? Column(
+              children: [
+                Row(children: [stepper, times, const Spacer(), remove]),
+                const SizedBox(height: 8),
+                Row(children: range),
+              ],
+            )
+          : Row(children: [stepper, times, ...range, remove]),
     );
   }
 }

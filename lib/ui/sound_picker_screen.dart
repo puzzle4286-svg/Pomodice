@@ -46,7 +46,8 @@ Future<AlertChoice<AlertSound>?> pickSound(
 }) => pickAlert<AlertSound>(
   context,
   title: title,
-  options: AlertSound.values,
+  // Per phase: Default, then None, then the sounds.
+  options: [if (defaultSound != null) AlertSound.none, ...AlertSound.sounds],
   label: (s) => s.label,
   preview: playSound,
   selected: selected,
@@ -61,7 +62,10 @@ Future<AlertChoice<AlertVibration>?> pickVibration(
 }) => pickAlert<AlertVibration>(
   context,
   title: title,
-  options: AlertVibration.values,
+  options: [
+    if (defaultVibration != null) AlertVibration.none,
+    ...AlertVibration.patterns,
+  ],
   label: (v) => v.label,
   preview: vibrate,
   selected: selected,

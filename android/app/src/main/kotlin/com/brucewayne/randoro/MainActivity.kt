@@ -44,6 +44,11 @@ class MainActivity : FlutterActivity() {
                             putExtra(TimerService.EXTRA_TITLE, call.argument<String>("title"))
                             putExtra(TimerService.EXTRA_TEXT, call.argument<String>("text"))
                             putExtra(TimerService.EXTRA_ENDS_AT, call.argument<Number>("endsAt")?.toLong() ?: 0L)
+                            putExtra(TimerService.EXTRA_MODE, call.argument<String>("mode"))
+                            putExtra(TimerService.EXTRA_PROGRESS, call.argument<Number>("progress")?.toInt() ?: -1)
+                            putExtra(TimerService.EXTRA_NEW_PHASE, call.argument<Boolean>("newPhase") ?: false)
+                            putExtra(TimerService.EXTRA_PHASE_TITLE, call.argument<String>("phaseTitle"))
+                            putExtra(TimerService.EXTRA_PHASE_TEXT, call.argument<String>("phaseText"))
                         }
                         startForegroundService(intent)
                         result.success(null)

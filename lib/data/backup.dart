@@ -1,0 +1,145 @@
+// Backup file: every preset and setting in one JSON file, so they can be
+// moved to another device or kept safe. Restoring replaces everything.
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+
+import '../models/preset.dart';
+
+/// Identifies a Randoro backup; never change it.
+const backupFormatName = 'randoro-backup';
+
+/// Version of the file layout. Raise it only for changes older versions
+/// of the app can't read.
+const backupFormatVersion = 1;
+
+/// The file can't be used. [message] is shown to the user.
+class BackupFormatException implements Exception {
+  const BackupFormatException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'BackupFormatException: $message';
+}
+
+class BackupData {
+  const BackupData({
+    required this.createdAt,
+    required this.presets,
+    required this.settings,
+  });
+
+  final DateTime createdAt;
+  final List<Preset> presets;
+
+  /// Stored setting values: strings and booleans.
+  final Map<String, Object> settings;
+
+  Uint8List encode() => utf8.encode(
+    const JsonEncoder.withIndent('  ').convert({
+      'format': backupFormatName,
+      'version': backupFormatVersion,
+      'createdAt': createdAt.toUtc().toIso8601String(),
+      'presets': [for (final p in presets) p.toJson()],
+      'settings': settings,
+    }),
+  );
+
+  /// Reads and checks a backup file. Throws [BackupFormatException].
+  static BackupData parse(Uint8List bytes) {
+    final Object? j;
+    try {
+      j = jsonDecode(utf8.decode(bytes));
+    } on FormatException {
+      throw const BackupFormatException('This is not a JSON file.');
+    }
+    if (j is! Map || j['format'] != backupFormatName) {
+      throw const BackupFormatException('This is not a Randoro backup.');
+    }
+    final version = j['version'];
+    if (version is! int || version > backupFormatVersion) {
+      throw const BackupFormatException(
+        'This backup was made by a newer version of Randoro. Update the app '
+        'and try again.',
+      );
+    }
+    final rawPresets = j['presets'];
+    if (rawPresets is! List) {
+      throw const BackupFormatException('The backup has no timers.');
+    }
+    final List<Preset> presets;
+    try {
+      presets = [
+        for (final p in rawPresets)
+          Preset.fromJson(Map<String, dynamic>.from(p as Map)),
+      ];
+    } catch (_) {
+      throw const BackupFormatException(
+        'Some timers in the backup are broken.',
+      );
+    }
+    final rawSettings = j['settings'];
+    return BackupData(
+      createdAt:
+          DateTime.tryParse(j['createdAt'] as String? ?? '')?.toLocal() ??
+          DateTime.now(),
+      presets: presets,
+      settings: {
+        if (rawSettings is Map)
+          for (final MapEntry(:key, :value) in rawSettings.entries)
+            if (key is String && (value is String || value is bool))
+              key: value as Object,
+      },
+    );
+  }
+}
+
+/// "randoro-backup-2026-11-30.json"
+String backupFileName(DateTime now) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return 'randoro-backup-${now.year}-${two(now.month)}-${two(now.day)}.json';
+}
+
+/// Where backups are saved and which file is restored. An interface so
+/// widget tests can run without the system dialogs.
+abstract interface class BackupFiles {
+  /// Asks where to save [bytes]. Returns where it went, or null if cancelled.
+  Future<String?> save({required String fileName, required Uint8List bytes});
+
+  /// Asks for a JSON file and returns it, or null if cancelled.
+  Future<Uint8List?> pickJson();
+}
+
+/// The phone's or desktop's own file dialogs.
+class SystemBackupFiles implements BackupFiles {
+  const SystemBackupFiles();
+
+  @override
+  Future<String?> save({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    final uri = await FilePicker.saveFile(
+      fileName: fileName,
+      bytes: bytes,
+      mimeType: 'application/json',
+    );
+    if (uri == null) return null;
+    return uri.scheme == 'file' ? uri.toFilePath() : fileName;
+  }
+
+  @override
+  Future<Uint8List?> pickJson() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+    );
+    return file?.readAsBytes();
+  }
+}
+
+/// Replaced in tests.
+BackupFiles backupFiles = const SystemBackupFiles();

@@ -134,10 +134,16 @@ enum AlertSound {
   bell('Bell'),
   beep('Beep'),
   gong('Gong'),
-  knock('Knock');
+  knock('Knock'),
+
+  /// Silent; only offered per phase, never as the global default.
+  none('None');
 
   const AlertSound(this.label);
   final String label;
+
+  /// The real sounds, without [none].
+  static List<AlertSound> get sounds => values.where((s) => s != none).toList();
 
   String get asset => 'sounds/$name.wav';
 
@@ -156,11 +162,18 @@ enum AlertVibration {
   single('Single', [0, 400]),
   triple('Triple', [0, 200, 120, 200, 120, 200]),
   long('Long', [0, 1000]),
-  heartbeat('Heartbeat', [0, 120, 100, 260]);
+  heartbeat('Heartbeat', [0, 120, 100, 260]),
+
+  /// No vibration; only offered per phase, never as the global default.
+  none('None', []);
 
   const AlertVibration(this.label, this.pattern);
   final String label;
   final List<int> pattern;
+
+  /// The real patterns, without [none].
+  static List<AlertVibration> get patterns =>
+      values.where((v) => v != none).toList();
 
   static AlertVibration? byName(String? n) {
     for (final v in values) {

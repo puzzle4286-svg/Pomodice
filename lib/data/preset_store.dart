@@ -19,6 +19,13 @@ class PresetStore extends ChangeNotifier {
 
   List<Preset> get presets => List.unmodifiable(_presets);
 
+  /// Replaces every preset, e.g. from a backup.
+  Future<void> replaceAll(List<Preset> presets) {
+    _presets = List.of(presets);
+    notifyListeners();
+    return _save();
+  }
+
   void _load() {
     final raw = _prefs.getString(_key);
     if (raw == null) {
@@ -84,41 +91,37 @@ class PresetStore extends ChangeNotifier {
     return _save();
   }
 
+  /// The timers a fresh install starts with.
   static List<Preset> examplePresets() => [
     Preset(
       id: Preset.newId(),
-      name: 'Random focus',
-      color: 0xFF1E88E5,
+      name: 'Pomodice',
+      color: 0xFFE53935,
       loop: true,
       phases: const [
+        FixedPhase(label: 'Fixed Duration', seconds: 30),
         RandomPhase(
-          label: 'Focus',
-          dice: DiceExpr(terms: [DiceTerm(count: 1, min: 15, max: 30)]),
+          label: 'Random Duration',
+          sound: AlertSound.beep,
+          vibration: AlertVibration.single,
+          dice: DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 20)]),
+          unit: TimeUnit.seconds,
         ),
-        FixedPhase(label: 'Break', seconds: 300),
+        MultiplyPhase(
+          label: 'Multiply Duration',
+          sound: AlertSound.knock,
+          vibration: AlertVibration.heartbeat,
+        ),
       ],
     ),
     Preset(
       id: Preset.newId(),
-      name: 'Dice drill',
-      color: 0xFFF4511E,
-      loop: false,
+      name: 'Study Timer',
+      color: 0xFF3949AB,
+      loop: true,
       phases: const [
-        RandomPhase(
-          label: 'Warm up',
-          dice: DiceExpr(
-            terms: [
-              DiceTerm(count: 2, min: 1, max: 20),
-              DiceTerm(count: 1, min: 1, max: 5),
-            ],
-          ),
-          unit: TimeUnit.seconds,
-        ),
-        MultiplyPhase(
-          label: 'Hold',
-          random: true,
-          dice: DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 12)]),
-        ),
+        FixedPhase(label: 'Active', seconds: 2700),
+        FixedPhase(label: 'Rest', sound: AlertSound.gong, seconds: 900),
       ],
     ),
   ];
