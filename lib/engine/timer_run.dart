@@ -90,6 +90,10 @@ class TimerRun {
     _pausedRemaining = null;
   }
 
+  /// Index of the phase that most recently ended or was skipped (for its
+  /// sound).
+  int? lastEndedIndex;
+
   /// Moves on when phases have ended. Returns how many phases finished,
   /// so the caller can chime. Several can finish at once after the app
   /// was asleep; each next phase starts when the one before ended.
@@ -99,6 +103,7 @@ class TimerRun {
     final now = _now();
     while (!finished && !now.isBefore(_endsAt!) && done < 10000) {
       done++;
+      lastEndedIndex = current!.index;
       _advance(_endsAt!);
     }
     return done;
@@ -109,6 +114,7 @@ class TimerRun {
     if (finished || current == null) return;
     final wasPaused = paused;
     _pausedRemaining = null;
+    lastEndedIndex = current!.index;
     _advance(_now());
     if (wasPaused && !finished) _pausedRemaining = remaining;
   }

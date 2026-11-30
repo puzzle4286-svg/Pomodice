@@ -6,8 +6,10 @@ import 'package:flutter/services.dart';
 
 import '../models/preset.dart';
 import '../util/format.dart';
+import '../app/app.dart';
 import 'dice_editor.dart';
 import 'expandable_wrap.dart';
+import 'sound_picker_screen.dart';
 import 'home_screen.dart' show contentMaxWidth, phaseIcon;
 
 /// What the page returns: a phase to save, or a request to delete.
@@ -43,6 +45,9 @@ class _PhaseSheet extends StatefulWidget {
 class _PhaseSheetState extends State<_PhaseSheet> {
   late PhaseKind _kind = widget.initial?.kind ?? PhaseKind.fixed;
   late final _label = TextEditingController(text: widget.initial?.label ?? '');
+
+  /// Null = the global sound from Settings.
+  late AlertSound? _sound = widget.initial?.sound;
 
   // Fixed draft.
   late final int _fixedStart = switch (widget.initial) {
@@ -108,13 +113,18 @@ class _PhaseSheetState extends State<_PhaseSheet> {
       case PhaseKind.fixed:
         final s = _fixedSeconds;
         if (s <= 0) return (null, 'Set a duration longer than 0.');
-        return (FixedPhase(label: label, seconds: s), null);
+        return (FixedPhase(label: label, sound: _sound, seconds: s), null);
       case PhaseKind.random:
         if (!_randomDice.isValid) {
           return (null, 'Check the dice: “from” must not be above “to”.');
         }
         return (
-          RandomPhase(label: label, dice: _randomDice, unit: _unit),
+          RandomPhase(
+            label: label,
+            sound: _sound,
+            dice: _randomDice,
+            unit: _unit,
+          ),
           null,
         );
       case PhaseKind.multiply:
@@ -125,6 +135,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
           return (
             MultiplyPhase(
               label: label,
+              sound: _sound,
               random: true,
               dice: _mulDice,
               factor: _factorValue ?? 2,
@@ -135,7 +146,13 @@ class _PhaseSheetState extends State<_PhaseSheet> {
         final f = _factorValue;
         if (f == null) return (null, 'Enter a number to multiply by.');
         return (
-          MultiplyPhase(label: label, random: false, factor: f, dice: _mulDice),
+          MultiplyPhase(
+            label: label,
+            sound: _sound,
+            random: false,
+            factor: f,
+            dice: _mulDice,
+          ),
           null,
         );
     }
@@ -239,8 +256,10 @@ class _PhaseSheetState extends State<_PhaseSheet> {
                       PhaseKind.multiply => _multiplyEditor(theme),
                     },
                   ),
+                  const SizedBox(height: 24),
+                  _soundTile(theme),
                   if (editing) ...[
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 24),
                     TextButton.icon(
                       style: TextButton.styleFrom(
                         foregroundColor: scheme.error,
@@ -257,6 +276,33 @@ class _PhaseSheetState extends State<_PhaseSheet> {
           ),
         ),
       ),
+    );
+  }
+
+  /// The phase's sound: Default (follows Settings) or one picked by name.
+  Widget _soundTile(ThemeData theme) {
+    final settings = AppScope.of(context).settings;
+    final global = settings.alertSound;
+    final title = settings.soundAtStart
+        ? 'Sound at the start'
+        : 'Sound at the end';
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.music_note_outlined),
+      title: Text(title),
+      subtitle: Text(
+        _sound == null ? 'Default (${global.label})' : _sound!.label,
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () async {
+        final r = await pickSound(
+          context,
+          selected: _sound,
+          defaultSound: global,
+          title: title,
+        );
+        if (r != null) setState(() => _sound = r.sound);
+      },
     );
   }
 

@@ -127,25 +127,59 @@ enum TimeUnit {
 
 enum PhaseKind { fixed, random, multiply }
 
+/// Sounds played when a phase ends (`assets/sounds/<name>.wav`). Stored by
+/// name, so new ones can be appended.
+enum AlertSound {
+  chime('Chime'),
+  bell('Bell'),
+  beep('Beep'),
+  gong('Gong'),
+  knock('Knock');
+
+  const AlertSound(this.label);
+  final String label;
+
+  String get asset => 'sounds/$name.wav';
+
+  static AlertSound? byName(String? n) {
+    for (final s in values) {
+      if (s.name == n) return s;
+    }
+    return null;
+  }
+}
+
 /// One step of a preset. [label] is optional ("Focus", "Break").
 sealed class Phase {
-  const Phase({this.label = ''});
+  const Phase({this.label = '', this.sound});
 
   final String label;
+
+  /// Sound when this phase ends; null uses the global sound from Settings.
+  final AlertSound? sound;
   PhaseKind get kind;
 
   Map<String, dynamic> toJson();
 
+  /// Fields every phase type saves.
+  Map<String, dynamic> get _common => {
+    'label': label,
+    if (sound != null) 'sound': sound!.name,
+  };
+
   static Phase fromJson(Map<String, dynamic> j) {
     final label = j['label'] as String? ?? '';
+    final sound = AlertSound.byName(j['sound'] as String?);
     return switch (j['kind']) {
       'random' => RandomPhase(
         label: label,
+        sound: sound,
         dice: DiceExpr.fromJson(Map<String, dynamic>.from(j['dice'] as Map)),
         unit: TimeUnit.byName(j['unit'] as String?),
       ),
       'multiply' => MultiplyPhase(
         label: label,
+        sound: sound,
         random: j['random'] as bool? ?? false,
         factor: (j['factor'] as num?)?.toDouble() ?? 2,
         dice: j['dice'] == null
@@ -154,6 +188,7 @@ sealed class Phase {
       ),
       _ => FixedPhase(
         label: label,
+        sound: sound,
         seconds: (j['seconds'] as num?)?.toInt() ?? 300,
       ),
     };
@@ -162,7 +197,7 @@ sealed class Phase {
 
 /// A plain delay, e.g. 5 minutes.
 class FixedPhase extends Phase {
-  const FixedPhase({super.label, this.seconds = 300});
+  const FixedPhase({super.label, super.sound, this.seconds = 300});
 
   final int seconds;
 
@@ -172,7 +207,7 @@ class FixedPhase extends Phase {
   @override
   Map<String, dynamic> toJson() => {
     'kind': 'fixed',
-    'label': label,
+    ..._common,
     'seconds': seconds,
   };
 }
@@ -181,6 +216,7 @@ class FixedPhase extends Phase {
 class RandomPhase extends Phase {
   const RandomPhase({
     super.label,
+    super.sound,
     this.dice = const DiceExpr(),
     this.unit = TimeUnit.minutes,
   });
@@ -194,7 +230,7 @@ class RandomPhase extends Phase {
   @override
   Map<String, dynamic> toJson() => {
     'kind': 'random',
-    'label': label,
+    ..._common,
     'dice': dice.toJson(),
     'unit': unit.name,
   };
@@ -205,6 +241,7 @@ class RandomPhase extends Phase {
 class MultiplyPhase extends Phase {
   const MultiplyPhase({
     super.label,
+    super.sound,
     this.random = false,
     this.factor = 2,
     this.dice = const DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 12)]),
@@ -220,7 +257,7 @@ class MultiplyPhase extends Phase {
   @override
   Map<String, dynamic> toJson() => {
     'kind': 'multiply',
-    'label': label,
+    ..._common,
     'random': random,
     'factor': factor,
     'dice': dice.toJson(),

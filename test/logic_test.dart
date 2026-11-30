@@ -60,7 +60,7 @@ void main() {
       name: 'Test',
       loop: false,
       phases: [
-        FixedPhase(label: 'A', seconds: 90),
+        FixedPhase(label: 'A', sound: AlertSound.gong, seconds: 90),
         RandomPhase(
           dice: DiceExpr(
             terms: [DiceTerm(count: 3, min: 2, max: 8)],
@@ -73,6 +73,8 @@ void main() {
     );
     final back = Preset.fromJson(p.toJson());
     expect(back.toJson(), p.toJson());
+    expect(back.phases[0].sound, AlertSound.gong);
+    expect(back.phases[1].sound, isNull);
   });
 
   group('TimerRun', () {
@@ -100,6 +102,7 @@ void main() {
       expect(run.current!.seconds, 300);
       now = now.add(const Duration(minutes: 5));
       expect(run.tick(), 1);
+      expect(run.lastEndedIndex, 0);
       expect(run.current!.index, 1);
       expect(run.current!.seconds, 900);
       now = now.add(const Duration(minutes: 15));
@@ -127,12 +130,29 @@ void main() {
       final run = TimerRun(p, clock: clock)..start();
       now = now.add(const Duration(seconds: 40));
       run.pause();
+      expect(run.lastEndedIndex, isNull);
       now = now.add(const Duration(hours: 1));
       expect(run.tick(), 0);
       expect(run.remaining, const Duration(seconds: 60));
       run.resume();
       now = now.add(const Duration(seconds: 60));
       expect(run.tick(), 1);
+    });
+
+    test('skip records the skipped phase for its sound', () {
+      const p = Preset(
+        id: 'p',
+        name: 'p',
+        loop: true,
+        phases: [FixedPhase(seconds: 60), FixedPhase(seconds: 30)],
+      );
+      final run = TimerRun(p, clock: clock)..start();
+      run.skip();
+      expect(run.lastEndedIndex, 0);
+      expect(run.current!.index, 1);
+      run.skip();
+      expect(run.lastEndedIndex, 1);
+      expect(run.round, 2);
     });
 
     test('zero-length phases never spin forever', () {

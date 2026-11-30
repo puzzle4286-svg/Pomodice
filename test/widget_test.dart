@@ -122,6 +122,88 @@ void main() {
     expect(find.byTooltip('Duplicate'), findsNothing);
   });
 
+  testWidgets('global and per-phase sound selection', (tester) async {
+    await pumpApp(tester, const Size(390, 844));
+    // Global sound in Settings.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Default sound'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Chime · phases'), findsOneWidget);
+    await tester.tap(find.text('Default sound'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gong'));
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Gong · phases'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Per-phase override, then back to Default.
+    await tester.longPress(find.text('Random focus'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Break'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Sound at the end'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Default (Gong)'), findsOneWidget);
+    await tester.tap(find.text('Sound at the end'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bell'));
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bell'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Break'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Sound at the end'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Bell'), findsOneWidget);
+    await tester.tap(find.text('Sound at the end'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.volume_up_outlined), findsNothing);
+    // Picking Gong by name keeps Gong even though it is the default.
+    await tester.tap(find.text('Gong').last);
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gong'), findsOneWidget);
+    await tester.tap(find.text('Sound at the end'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Default'));
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Default (Gong)'), findsOneWidget);
+  });
+
+  test('old sound settings migrate to one choice', () async {
+    Future<SoundTiming> timing(Map<String, Object> v) async {
+      SharedPreferences.setMockInitialValues(v);
+      return AppSettings(await SharedPreferences.getInstance()).soundTiming;
+    }
+
+    expect(await timing({}), SoundTiming.end);
+    expect(await timing({'sound': false}), SoundTiming.off);
+    expect(await timing({'soundAtStart': true}), SoundTiming.start);
+    expect(
+      await timing({'soundTiming': 'off', 'sound': true}),
+      SoundTiming.off,
+    );
+  });
+
   testWidgets('settings opens and changes appearance', (tester) async {
     await pumpApp(tester, const Size(390, 844));
     await tester.tap(find.byTooltip('Settings'));

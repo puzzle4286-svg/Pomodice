@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/app.dart';
+import '../app/settings.dart';
 import '../app/theme/house_theme.dart';
 import 'home_screen.dart' show contentMaxWidth;
+import 'sound_picker_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -137,18 +139,57 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   const SettingsHeading('Alerts'),
-                  const SizedBox(height: 4),
-                  SwitchListTile(
+                  const SizedBox(height: 12),
+                  const SettingsSubheading('Sound'),
+                  const SizedBox(height: 8),
+                  SegmentedButton<SoundTiming>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: SoundTiming.off,
+                        icon: Icon(Icons.volume_off_outlined),
+                        label: Text('Off'),
+                      ),
+                      ButtonSegment(
+                        value: SoundTiming.start,
+                        icon: Icon(Icons.play_arrow_outlined),
+                        label: Text('Phase start'),
+                      ),
+                      ButtonSegment(
+                        value: SoundTiming.end,
+                        icon: Icon(Icons.flag_outlined),
+                        label: Text('Phase end'),
+                      ),
+                    ],
+                    selected: {s.soundTiming},
+                    onSelectionChanged: (v) => s.soundTiming = v.first,
+                  ),
+                  const SizedBox(height: 8),
+                  ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Sound'),
-                    subtitle: const Text('Chime when a phase ends'),
-                    value: s.sound,
-                    onChanged: (v) => s.sound = v,
+                    enabled: s.sound,
+                    leading: const Icon(Icons.music_note_outlined),
+                    title: const Text('Default sound'),
+                    subtitle: Text(
+                      '${s.alertSound.label} · phases can choose their own',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      final r = await pickSound(
+                        context,
+                        selected: s.alertSound,
+                      );
+                      if (r?.sound case final chosen?) s.alertSound = chosen;
+                    },
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Vibrate'),
-                    subtitle: const Text('On phones, buzz when a phase ends'),
+                    subtitle: Text(
+                      s.soundAtStart
+                          ? 'On phones, buzz when a phase starts'
+                          : 'On phones, buzz when a phase ends',
+                    ),
                     value: s.vibrate,
                     onChanged: (v) => s.vibrate = v,
                   ),

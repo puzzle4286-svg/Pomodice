@@ -4,7 +4,6 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +15,7 @@ import '../models/dice.dart';
 import '../models/preset.dart';
 import '../util/format.dart';
 import 'home_screen.dart' show phaseIcon;
+import 'sound_picker_screen.dart' show SoundPlayer;
 
 class TimerScreen extends StatefulWidget {
   const TimerScreen({super.key, required this.preset});
@@ -36,7 +36,6 @@ class _TimerScreenState extends State<TimerScreen>
   });
   late TimerRun _run;
   Timer? _ticker;
-  final _player = AudioPlayer();
 
   @override
   void initState() {
@@ -50,6 +49,10 @@ class _TimerScreenState extends State<TimerScreen>
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) => _tick());
     if (!_frames.isActive) _frames.start();
+    // With "Start of phase", the first phase gets its sound too.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _alert(starting: true);
+    });
   }
 
   @override
@@ -64,17 +67,23 @@ class _TimerScreenState extends State<TimerScreen>
     if (mounted) setState(() {});
   }
 
-  Future<void> _alert() async {
+  /// Sound and buzz for a phase change. Depending on Settings it belongs
+  /// to the phase that just ended, or to the one that just started. With
+  /// "Start of phase", the end of a run-once timer plays the default sound.
+  /// [starting] is the very start of a run, which only chimes in start mode.
+  Future<void> _alert({bool starting = false}) async {
     final s = AppScope.of(context).settings;
+    if (starting && !s.soundAtStart) return;
     if (s.vibrate) HapticFeedback.heavyImpact();
     if (!s.sound) return;
-    try {
-      await _player.stop();
-      await _player.play(AssetSource('sounds/chime.wav'));
-    } catch (e) {
-      debugPrint('Could not play chime: $e');
-      SystemSound.play(SystemSoundType.alert);
+    final int? i;
+    if (s.soundAtStart) {
+      i = _run.finished ? null : _run.current?.index;
+    } else {
+      i = _run.lastEndedIndex;
     }
+    final own = i == null ? null : widget.preset.phases[i].sound;
+    await SoundPlayer.instance.play(own ?? s.alertSound);
   }
 
   @override
@@ -83,7 +92,6 @@ class _TimerScreenState extends State<TimerScreen>
     _ticker?.cancel();
     _frames.dispose();
     _frame.dispose();
-    _player.dispose();
     super.dispose();
   }
 
@@ -91,8 +99,8 @@ class _TimerScreenState extends State<TimerScreen>
       setState(() => _run.paused ? _run.resume() : _run.pause());
 
   void _skip() {
-    HapticFeedback.selectionClick();
     setState(_run.skip);
+    _alert(); // the skipped phase's sound, as if it had ended
     if (_run.finished) _stopTicking();
   }
 
