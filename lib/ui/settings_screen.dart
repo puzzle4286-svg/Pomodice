@@ -258,7 +258,7 @@ class SettingsScreen extends StatelessWidget {
                 leading: Icon(Icons.info_outline),
                 title: Text('Pomodice'),
                 subtitle: Text(
-                  'Version 0.1.1\nAll data is stored only on this device.',
+                  'Version 0.2.0\nAll data is stored only on this device.',
                 ),
                 isThreeLine: true,
               ),
