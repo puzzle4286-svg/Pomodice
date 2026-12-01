@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app/app.dart';
 import 'app/settings.dart';
 import 'data/preset_store.dart';
+import 'platform/app_icon.dart';
 import 'platform/window.dart';
 import 'ui/timer_screen.dart';
 
@@ -16,6 +17,9 @@ Future<void> main() async {
   final settings = AppSettings(prefs);
   await setUpWindow(prefs, alwaysOnTop: settings.alwaysOnTop);
   final store = PresetStore(prefs);
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    syncAppIconWithStyle(settings, () => settings.style.name);
+  }
   runApp(PomodiceApp(settings: settings, store: store));
   // Debug builds only: POMODICE_DEBUG_START=<n> opens timer n at launch
   // (for testing window behaviour without clicking).

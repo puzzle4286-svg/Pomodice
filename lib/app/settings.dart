@@ -21,6 +21,10 @@ enum AlertTiming { off, start, end }
 /// Progress: an ongoing notification with the phase, countdown and bar.
 enum NotificationMode { off, phase, progress }
 
+/// Shape of the timer's progress bar: a rounded square (like the app icon)
+/// or a circle.
+enum TimerShape { rounded, circle }
+
 class AppSettings extends ChangeNotifier {
   AppSettings(this._prefs) {
     _read();
@@ -44,6 +48,11 @@ class AppSettings extends ChangeNotifier {
       AccentPalette.teal,
     );
     _style = _byName(AppStyle.values, _prefs.getString('style'), AppStyle.flat);
+    _timerShape = _byName(
+      TimerShape.values,
+      _prefs.getString('timerShape'),
+      TimerShape.rounded,
+    );
     _minimal = _prefs.getBool('minimal') ?? false;
     _alwaysOnTop = _prefs.getBool('alwaysOnTop') ?? false;
     _notifications = _byName(
@@ -98,6 +107,7 @@ class AppSettings extends ChangeNotifier {
     'appearance',
     'accent',
     'style',
+    'timerShape',
     'soundTiming',
     'vibrateTiming',
     'alertSound',
@@ -149,6 +159,16 @@ class AppSettings extends ChangeNotifier {
   late AppearanceMode _appearance;
   late AccentPalette _accent;
   late AppStyle _style;
+  late TimerShape _timerShape;
+
+  TimerShape get timerShape => _timerShape;
+
+  set timerShape(TimerShape v) {
+    _timerShape = v;
+    _prefs.setString('timerShape', v.name);
+    notifyListeners();
+  }
+
   late bool _minimal;
   late bool _alwaysOnTop;
   late NotificationMode _notifications;

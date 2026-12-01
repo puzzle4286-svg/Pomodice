@@ -8,6 +8,7 @@ import 'package:pomodice/app/settings.dart';
 import 'package:pomodice/data/preset_store.dart';
 import 'package:pomodice/data/sound_files.dart';
 import 'package:pomodice/models/preset.dart';
+import 'package:pomodice/platform/app_icon.dart';
 import 'package:pomodice/ui/home_screen.dart';
 import 'package:pomodice/ui/vibration_recorder.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -653,6 +654,38 @@ void main() {
     expect(s.vibrations.last.pattern, [0, 1000, 1000, 3000]);
   });
 
+  testWidgets('settings switches timer shape; app icon follows style', (
+    tester,
+  ) async {
+    final icons = _FakeAppIcons();
+    appIconService = icons;
+    addTearDown(() => appIconService = const AndroidAppIconService());
+    await pumpApp(tester, const Size(390, 844));
+    final s = AppScope.of(tester.element(find.byType(HomeScreen))).settings;
+    syncAppIconWithStyle(s, () => s.style.name);
+    await tester.pump();
+    expect(icons.icon, AppIconChoice.flat);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('app icon follows the style'), findsOneWidget);
+    await tester.tap(find.text('Neon'));
+    await tester.pump();
+    expect(icons.icon, AppIconChoice.neon);
+    expect(find.byType(SnackBar), findsNothing);
+
+    expect(s.timerShape, TimerShape.rounded);
+    await tester.scrollUntilVisible(
+      find.text('Circle'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Circle'));
+    await tester.pump();
+    expect(s.timerShape, TimerShape.circle);
+    expect(s.toBackup()['timerShape'], 'circle');
+  });
+
   testWidgets('permissions page opens from settings', (tester) async {
     await pumpApp(tester, const Size(390, 844));
     // Fake the Android side.
@@ -733,4 +766,14 @@ class _FakeStopwatch implements Stopwatch {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeAppIcons implements AppIconService {
+  AppIconChoice icon = AppIconChoice.neon;
+
+  @override
+  Future<AppIconChoice> current() async => icon;
+
+  @override
+  Future<void> set(AppIconChoice icon) async => this.icon = icon;
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -54,22 +55,50 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 16),
               const SettingsSubheading('Style'),
               const SizedBox(height: 8),
-              SegmentedButton<AppStyle>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: AppStyle.flat, label: Text('Flat')),
-                  ButtonSegment(value: AppStyle.neon, label: Text('Neon')),
-                  ButtonSegment(
-                    value: AppStyle.grayscale,
-                    label: Text('Grayscale'),
-                  ),
-                ],
-                selected: {s.style},
-                onSelectionChanged: (v) => s.style = v.first,
+              // Icons only where there is room for them (not in a tiny
+              // desktop window).
+              LayoutBuilder(
+                builder: (context, box) {
+                  final icons = box.maxWidth >= 300;
+                  Widget? icon(IconData i) => icons ? Icon(i) : null;
+                  return SegmentedButton<AppStyle>(
+                    showSelectedIcon: false,
+                    segments: [
+                      ButtonSegment(
+                        value: AppStyle.flat,
+                        icon: icon(Icons.square_outlined),
+                        label: const Text('Flat'),
+                      ),
+                      ButtonSegment(
+                        value: AppStyle.neon,
+                        icon: icon(Icons.auto_awesome_outlined),
+                        label: const Text('Neon'),
+                      ),
+                      ButtonSegment(
+                        value: AppStyle.grayscale,
+                        icon: icon(Icons.gradient),
+                        label: const Text('Grayscale'),
+                      ),
+                    ],
+                    selected: {s.style},
+                    onSelectionChanged: (v) => s.style = v.first,
+                  );
+                },
               ),
+              if (defaultTargetPlatform == TargetPlatform.android)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'The app icon follows the style. It changes after you '
+                    'leave the app.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
               const SizedBox(height: 16),
               ExpandableWrap(
-                label: 'Accent',
+                label: 'Accent color',
                 // Same look as the Appearance and Style subheadings.
                 labelStyle: theme.textTheme.titleSmall?.copyWith(
                   fontStyle: FontStyle.italic,
@@ -99,6 +128,26 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+              const SizedBox(height: 16),
+              const SettingsSubheading('Timer shape'),
+              const SizedBox(height: 8),
+              SegmentedButton<TimerShape>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: TimerShape.rounded,
+                    icon: Icon(Icons.crop_square_rounded),
+                    label: Text('Rounded'),
+                  ),
+                  ButtonSegment(
+                    value: TimerShape.circle,
+                    icon: Icon(Icons.circle_outlined),
+                    label: Text('Circle'),
+                  ),
+                ],
+                selected: {s.timerShape},
+                onSelectionChanged: (v) => s.timerShape = v.first,
+              ),
               const SizedBox(height: 16),
               const SettingsSubheading('Minimal mode'),
               SwitchListTile(

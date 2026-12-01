@@ -517,6 +517,7 @@ class _Ring extends StatelessWidget {
                 color: run.paused ? color.withValues(alpha: 0.5) : color,
                 track: scheme.surfaceContainerHighest,
                 glow: Neon.of(context),
+                shape: AppScope.of(context).settings.timerShape,
               ),
               child: Padding(
                 // The text grows and shrinks with the ring.
@@ -571,6 +572,7 @@ class _RingPainter extends CustomPainter {
     required this.color,
     required this.track,
     required this.glow,
+    required this.shape,
   }) : super(repaint: repaint);
 
   /// Read at paint time, so each frame shows the exact progress.
@@ -578,18 +580,36 @@ class _RingPainter extends CustomPainter {
   final Color color;
   final Color track;
   final bool glow;
+  final TimerShape shape;
+
+  /// The whole outline, clockwise from the top centre (where progress
+  /// starts). Rounded: corners like the app icon's.
+  Path _outline(Rect r) {
+    if (shape == TimerShape.circle) {
+      return Path()..addArc(r, -pi / 2, 2 * pi - 1e-6);
+    }
+    final c = r.shortestSide * 14 / 64;
+    return Path()
+      ..moveTo(r.center.dx, r.top)
+      ..lineTo(r.right - c, r.top)
+      ..arcToPoint(Offset(r.right, r.top + c), radius: Radius.circular(c))
+      ..lineTo(r.right, r.bottom - c)
+      ..arcToPoint(Offset(r.right - c, r.bottom), radius: Radius.circular(c))
+      ..lineTo(r.left + c, r.bottom)
+      ..arcToPoint(Offset(r.left, r.bottom - c), radius: Radius.circular(c))
+      ..lineTo(r.left, r.top + c)
+      ..arcToPoint(Offset(r.left + c, r.top), radius: Radius.circular(c))
+      ..lineTo(r.center.dx, r.top);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     // Thicker on big rings so it keeps its weight.
     final stroke = max(10.0, size.shortestSide * 0.016);
     final rect = Offset.zero & size;
-    final arc = rect.deflate(stroke / 2 + (glow ? 8 : 0));
-    canvas.drawArc(
-      arc,
-      0,
-      2 * pi,
-      false,
+    final outline = _outline(rect.deflate(stroke / 2 + (glow ? 8 : 0)));
+    canvas.drawPath(
+      outline,
       Paint()
         ..color = track
         ..style = PaintingStyle.stroke
@@ -597,26 +617,28 @@ class _RingPainter extends CustomPainter {
     );
     final progress = run.progress;
     if (progress <= 0) return;
-    final sweep = 2 * pi * progress;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = stroke;
+    final metric = outline.computeMetrics().first;
+    final done = metric.extractPath(0, metric.length * progress.clamp(0, 1));
     if (glow) {
-      canvas.drawArc(
-        arc,
-        -pi / 2,
-        sweep,
-        false,
+      canvas.drawPath(
+        done,
         Paint()
           ..color = color.withValues(alpha: 0.6)
           ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
           ..strokeWidth = stroke
           ..maskFilter = Neon.painterGlow,
       );
     }
-    canvas.drawArc(arc, -pi / 2, sweep, false, paint);
+    canvas.drawPath(
+      done,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = stroke,
+    );
   }
 
   @override
@@ -624,7 +646,8 @@ class _RingPainter extends CustomPainter {
       old.run != run ||
       old.color != color ||
       old.track != track ||
-      old.glow != glow;
+      old.glow != glow ||
+      old.shape != shape;
 }
 
 /// What was rolled for this phase, and the phases coming up.

@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.os.VibrationAttributes
@@ -20,8 +21,40 @@ class MainActivity : FlutterActivity() {
     /** Waiting for the answer to the notification permission dialog. */
     private var pendingPermission: MethodChannel.Result? = null
 
+    /** True while another app's screen (e.g. the file picker) is open for us. */
+    private var awaitingResult = false
+
+    /** A timer is running (its background service is on). */
+    private var timerRunning = false
+
+    @Deprecated("Still used by plugins such as file_picker")
+    @Suppress("DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        awaitingResult = true
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    @Deprecated("Still used by plugins such as file_picker")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        awaitingResult = false
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Switching the launcher entry closes this screen, so a new icon is
+        // only applied once the user has left the app: not while a picker we
+        // opened is in front (it would lose its result), and not while a
+        // timer runs (closing the screen would stop it).
+        if (!awaitingResult && !timerRunning && !isChangingConfigurations) {
+            AppIcon.applyPending(this)
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        AppIcon.register(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pomodice/alerts")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -47,6 +80,7 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "startRun" -> {
+                        timerRunning = true
                         askForNotifications()
                         val intent = Intent(this, TimerService::class.java).apply {
                             putExtra(TimerService.EXTRA_TITLE, call.argument<String>("title"))
@@ -68,6 +102,7 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "stopRun" -> {
+                        timerRunning = false
                         stopService(Intent(this, TimerService::class.java))
                         result.success(null)
                     }

@@ -55,9 +55,12 @@ class _ExpandableWrapState extends State<ExpandableWrap> {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
                 children: [
-                  Text(
-                    widget.label,
-                    style: widget.labelStyle ?? theme.textTheme.labelLarge,
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      overflow: TextOverflow.ellipsis,
+                      style: widget.labelStyle ?? theme.textTheme.labelLarge,
+                    ),
                   ),
                   const SizedBox(width: 4),
                   // Points right when closed, down when open.

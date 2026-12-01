@@ -113,3 +113,21 @@
 - Android build: compile SDK 37, Android Gradle plugin 9.1.0, Gradle 9.3.1
   and core library desugaring, all required by flutter_local_notifications
   23 (added for desktop notifications; the APK hadn't built since).
+
+## 2026-12-01 – Custom sounds and vibrations, app icon, timer shape
+- Phases store sound and vibration by id (built-in name or `custom-…`), so
+  custom ones work like built-ins. A missing id falls back to the global
+  choice. Custom sound files are copied into the app's storage and included
+  in backups (base64). Android's SoundPool cuts sounds off after about 5 s,
+  so the UI says sounds are limited to 5 seconds. Recorded vibrations are
+  capped at 5 s, pauses included.
+- Sounds and vibrations can be reordered only in Settings; the phase
+  pickers follow that order.
+- App icon (user's design): a die showing three inside a rounded-square
+  progress ring at 70 %, red ring and teal pips. It follows the Style
+  setting (Flat, the default, then Neon and Grayscale), like Lifestring,
+  and not the accent. There is no separate icon picker. Made by
+  `tool/generate_app_icons.py`; switched through launcher activity-aliases.
+  The switch waits until the user leaves the app and no timer is running,
+  because it closes the app's screen.
+- Timer shape: Rounded (default, matches the icon) or Circle.
