@@ -48,6 +48,9 @@ class PomodiceApp extends StatelessWidget {
 
   static final navigator = GlobalKey<NavigatorState>();
 
+  /// Shows messages that don't belong to one screen (e.g. updates).
+  static final messenger = GlobalKey<ScaffoldMessengerState>();
+
   @override
   Widget build(BuildContext context) {
     return AppScope(
@@ -71,6 +74,7 @@ class PomodiceApp extends StatelessWidget {
               dragDevices: PointerDeviceKind.values.toSet(),
             ),
             navigatorKey: navigator,
+            scaffoldMessengerKey: messenger,
             builder: (context, child) {
               // Escape goes back a screen (or closes a dialog or menu),
               // asking first where a screen has unsaved changes.

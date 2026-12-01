@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Pomodice
+Comment=Random interval timer with dice-based phases
+Exec=@EXEC@
+Icon=com.brucewayne.pomodice
+Terminal=false
+Categories=Utility;Clock;
+Keywords=timer;pomodoro;interval;dice;
+StartupWMClass=com.brucewayne.pomodice
+StartupNotify=true

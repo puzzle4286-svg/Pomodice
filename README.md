@@ -17,6 +17,21 @@ Home lists your timers: tap to start, long-press or ⋮ to edit, duplicate or
 delete, drag the handle to rearrange. All data is stored only on the device
 (shared preferences).
 
+## Install on Linux
+
+```bash
+curl -fsSL https://github.com/puzzle4286-svg/Pomodice/releases/latest/download/install.sh | bash
+```
+
+Installs for your user only (no sudo) into `~/.local/share/pomodice`, with
+an apps-menu entry and icon. When a new release is out, Pomodice offers
+**Update** at start; running the command again does the same. Remove with
+`bash ~/.local/share/pomodice/install.sh --uninstall` (timers stay).
+
+**Releasing:** publish the GitHub release as usual (`gh release create …`
+with the APKs); `.github/workflows/linux-release.yml` then builds and
+attaches the Linux files. Build them locally with `tool/package_linux.sh`.
+
 ## Run
 
 ```bash

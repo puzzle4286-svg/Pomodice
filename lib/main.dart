@@ -10,6 +10,7 @@ import 'data/preset_store.dart';
 import 'engine/run_controller.dart';
 import 'platform/app_icon.dart';
 import 'platform/home_widget.dart';
+import 'platform/updater.dart';
 import 'platform/window.dart';
 import 'ui/timer_screen.dart';
 
@@ -25,6 +26,7 @@ Future<void> main() async {
   final runs = RunController(settings);
   runApp(PomodiceApp(settings: settings, store: store, runs: runs));
   setUpHomeWidget(store, runs);
+  Updater.offer(PomodiceApp.messenger, runs);
   // Debug builds only: POMODICE_DEBUG_START=<n> opens timer n at launch
   // (for testing window behaviour without clicking).
   final start = kDebugMode && !kIsWeb

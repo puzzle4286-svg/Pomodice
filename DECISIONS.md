@@ -131,3 +131,17 @@
   The switch waits until the user leaves the app and no timer is running,
   because it closes the app's screen.
 - Timer shape: Rounded (default, matches the icon) or Circle.
+
+## 2026-12-01 – Linux install and updates
+- Linux ships as a tarball plus `install.sh` on GitHub Releases, installed
+  per user into `~/.local/share/pomodice` (desktop entry, icon, link in
+  `~/.local/bin`). No sudo, works on any distro with GTK 3 and GStreamer.
+  Chosen over AppImage (needs FUSE and a manual menu entry), Flatpak
+  (Flathub review or a self-hosted repo) and .deb (sudo, Debian only).
+- Asset names carry no version, so `releases/latest/download/…` is stable.
+  The tarball is checked against its `.sha256` before installing.
+- Updates: an installed release build asks GitHub at start whether a newer
+  release has a Linux build and shows **Update**, which reruns the
+  installed `install.sh` and restarts (asks first while a timer runs).
+  Builds not installed this way (no `VERSION` file) never check.
+- CI attaches the Linux build when a release is published; x64 only.
