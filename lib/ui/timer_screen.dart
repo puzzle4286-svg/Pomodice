@@ -289,22 +289,7 @@ class _TimerScreenState extends State<TimerScreen>
             Flexible(child: Text(preset.name, overflow: TextOverflow.ellipsis)),
           ],
         ),
-        actions: [
-          if (isDesktop) const PinButton(),
-          if (preset.loop && !minimal)
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: Center(
-                child: Text(
-                  'Round ${_run.round}',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ),
-        ],
+        actions: [if (isDesktop) const PinButton()],
       ),
       // A tap anywhere that isn't a button pauses or resumes.
       body: GestureDetector(
@@ -397,10 +382,58 @@ class _Minimal extends StatelessWidget {
               color: scheme.onSurfaceVariant,
             ),
           ),
-          _PausedLabel(
-            paused: run.paused && !run.finished,
-            style: theme.textTheme.titleLarge,
+          _StatusLine(run: run, style: theme.textTheme.titleLarge),
+        ],
+      ),
+    );
+  }
+}
+
+/// The line under the phase counter: "Round N" when looping, with the
+/// pause icon beside it while paused; otherwise just the pause icon.
+class _StatusLine extends StatelessWidget {
+  const _StatusLine({required this.run, required this.style});
+
+  final TimerRun run;
+
+  /// Matches the phase counter, so both stay readable on a tiny ring.
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final paused = run.paused && !run.finished;
+    if (!run.preset.loop) return _PausedLabel(paused: paused, style: style);
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    // An invisible twin on the left balances the icon on the right, so
+    // the text stays centred and nothing shifts or resizes on pause.
+    Widget icon(bool visible) => Visibility(
+      visible: visible,
+      maintainSize: true,
+      maintainAnimation: true,
+      maintainState: true,
+      child: Icon(
+        Icons.pause_rounded,
+        semanticLabel: visible ? 'Paused' : null,
+        size: (style?.fontSize ?? 16) * 1.2,
+        color: color,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          icon(false),
+          const SizedBox(width: 6),
+          Text(
+            'Round ${run.round}',
+            style: style?.copyWith(
+              color: color,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
+          const SizedBox(width: 6),
+          icon(paused),
         ],
       ),
     );
@@ -465,6 +498,15 @@ class _Ring extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final d = min(box.maxWidth, box.maxHeight);
+        // Everything below is scaled down to fit the ring, and the clock's
+        // width sets how far. On a small ring that leaves the phase and
+        // round lines too small to read, so they start out bigger there;
+        // there is spare height, so the clock keeps its size.
+        final base = theme.textTheme.titleLarge;
+        final label = base?.copyWith(
+          fontSize: (base.fontSize ?? 22) * (360 / d).clamp(1.0, 1.5),
+          color: scheme.onSurfaceVariant,
+        );
         return Center(
           child: SizedBox.square(
             dimension: d,
@@ -507,15 +549,9 @@ class _Ring extends StatelessWidget {
                         run.finished
                             ? 'All phases finished'
                             : 'Phase ${c!.index + 1} of ${run.preset.phases.length}',
-                        // Big enough to read when the ring is small.
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        style: label,
                       ),
-                      _PausedLabel(
-                        paused: run.paused && !run.finished,
-                        style: theme.textTheme.titleLarge,
-                      ),
+                      _StatusLine(run: run, style: label),
                     ],
                   ),
                 ),

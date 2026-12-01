@@ -41,17 +41,19 @@ void main() {
     // Clicking the ring pauses.
     await tester.tap(find.text('Focus'));
     await tester.pump();
+    // One visible pause icon (the round line keeps a hidden twin).
     expect(
       tester
-          .widget<Visibility>(
+          .widgetList<Visibility>(
             find.ancestor(
               of: find.byIcon(Icons.pause_rounded),
               matching: find.byType(Visibility),
             ),
           )
-          .visible,
-      isTrue,
+          .where((v) => v.visible),
+      hasLength(1),
     );
+    expect(find.text('Round 1'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.text('Random focus'), findsOneWidget);
@@ -146,7 +148,7 @@ void main() {
     expect(find.text('Pause'), findsOneWidget);
     expect(find.text('Skip'), findsOneWidget);
     expect(find.textContaining(RegExp(r'^\d+:\d\d:\d\d$')), findsNothing);
-    expect(find.textContaining('Round'), findsNothing);
+    expect(find.text('Round 1'), findsOneWidget);
     expect(
       find.byType(CustomPaint).evaluate().where((e) {
         final w = e.widget as CustomPaint;
