@@ -75,8 +75,14 @@ sed "s|@EXEC@|\"$DEST/pomodice\"|" "$DEST/share/$APP_ID.desktop" >"$DESKTOP"
 refresh_menus
 
 # Sound playback needs GStreamer, which most desktops already have.
-missing="$(ldd "$DEST/pomodice" "$DEST"/lib/*.so 2>/dev/null |
-  awk '/not found/ {print $1}' | sort -u)"
+# Libraries shipped in lib/ are found when the app runs, and libjvm is
+# only used on Android, so neither counts as missing.
+missing=""
+for name in $(ldd "$DEST/pomodice" "$DEST"/lib/*.so 2>/dev/null |
+  awk '/not found/ {print $1}' | sort -u); do
+  [[ -e "$DEST/lib/$name" || "$name" == libjvm.so ]] ||
+    missing="$missing $name"
+done
 if [[ -n "$missing" ]]; then
   echo "Warning: these system libraries are missing: $missing" >&2
   echo "On Ubuntu/Debian: sudo apt install libgtk-3-0 libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-plugins-good" >&2
