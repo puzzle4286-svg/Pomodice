@@ -110,9 +110,9 @@ class DiceExpr {
 
 /// Unit a random phase's rolled number is counted in.
 enum TimeUnit {
-  seconds('Seconds', 's', 1),
+  hours('Hours', 'h', 3600),
   minutes('Minutes', 'm', 60),
-  hours('Hours', 'h', 3600);
+  seconds('Seconds', 's', 1);
 
   const TimeUnit(this.label, this.short, this.secs);
   final String label;
@@ -158,8 +158,8 @@ enum AlertSound {
 /// Vibration patterns for a phase change: off/on milliseconds, starting
 /// with a pause. Stored by name, so new ones can be appended.
 enum AlertVibration {
-  double('Double', [0, 300, 150, 300]),
   single('Single', [0, 400]),
+  double('Double', [0, 300, 150, 300]),
   triple('Triple', [0, 200, 120, 200, 120, 200]),
   long('Long', [0, 1000]),
   heartbeat('Heartbeat', [0, 120, 100, 260]),
