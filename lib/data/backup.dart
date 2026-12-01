@@ -33,6 +33,7 @@ class BackupData {
     required this.createdAt,
     required this.presets,
     required this.settings,
+    this.soundFiles = const {},
   });
 
   final DateTime createdAt;
@@ -41,6 +42,9 @@ class BackupData {
   /// Stored setting values: strings and booleans.
   final Map<String, Object> settings;
 
+  /// Custom sound files by name, stored as base64. Older backups have none.
+  final Map<String, Uint8List> soundFiles;
+
   Uint8List encode() => utf8.encode(
     const JsonEncoder.withIndent('  ').convert({
       'format': backupFormatName,
@@ -48,6 +52,11 @@ class BackupData {
       'createdAt': createdAt.toUtc().toIso8601String(),
       'presets': [for (final p in presets) p.toJson()],
       'settings': settings,
+      if (soundFiles.isNotEmpty)
+        'soundFiles': {
+          for (final MapEntry(:key, :value) in soundFiles.entries)
+            key: base64Encode(value),
+        },
     }),
   );
 
@@ -86,6 +95,25 @@ class BackupData {
       );
     }
     final rawSettings = j['settings'];
+    final rawFiles = j['soundFiles'];
+    final files = <String, Uint8List>{};
+    if (rawFiles is Map) {
+      for (final MapEntry(:key, :value) in rawFiles.entries) {
+        // Plain names only, so a file can't land outside the sound folder.
+        if (key is! String ||
+            value is! String ||
+            key.contains('/') ||
+            key.contains(r'\') ||
+            key.startsWith('.')) {
+          continue;
+        }
+        try {
+          files[key] = base64Decode(value);
+        } on FormatException {
+          // A broken sound is skipped; the rest still restores.
+        }
+      }
+    }
     return BackupData(
       createdAt:
           DateTime.tryParse(j['createdAt'] as String? ?? '')?.toLocal() ??
@@ -97,6 +125,7 @@ class BackupData {
             if (key is String && (value is String || value is bool))
               key: value as Object,
       },
+      soundFiles: files,
     );
   }
 }

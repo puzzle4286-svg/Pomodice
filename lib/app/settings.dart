@@ -1,10 +1,14 @@
 // App-wide settings (theme and sound), saved in shared preferences and
 // read synchronously at start.
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/sound_files.dart';
 import '../models/preset.dart';
+import '../models/sound.dart';
 import '../platform/window.dart';
 import 'theme/house_theme.dart';
 
@@ -56,10 +60,32 @@ class AppSettings extends ChangeNotifier {
       final v? when v != AlertVibration.none => v,
       _ => AlertVibration.double,
     };
-    _alertSound = switch (AlertSound.byName(_prefs.getString('alertSound'))) {
-      final v? when v != AlertSound.none => v,
-      _ => AlertSound.chime,
-    };
+    _customSounds = [
+      for (final j in _jsonList(_prefs.getString('customSounds')))
+        ?CustomSound.fromJson(j),
+    ];
+    _soundOrder = [
+      for (final j in _jsonList(_prefs.getString('soundOrder')))
+        if (j is String) j,
+    ];
+    _vibrationOrder = [
+      for (final j in _jsonList(_prefs.getString('vibrationOrder')))
+        if (j is String) j,
+    ];
+    final saved = _prefs.getString('alertSound');
+    _alertSound = sounds.any((o) => o.id == saved)
+        ? saved!
+        : AlertSound.chime.name;
+  }
+
+  static List<Object?> _jsonList(String? raw) {
+    if (raw == null) return const [];
+    try {
+      final j = jsonDecode(raw);
+      return j is List ? j : const [];
+    } on FormatException {
+      return const [];
+    }
   }
 
   final SharedPreferences _prefs;
@@ -77,6 +103,9 @@ class AppSettings extends ChangeNotifier {
     'minimal',
     'notifications',
     'alwaysOnTop',
+    'customSounds',
+    'soundOrder',
+    'vibrationOrder',
   ];
 
   /// Settings as they are stored, for a backup.
@@ -86,7 +115,11 @@ class AppSettings extends ChangeNotifier {
 
   /// Replaces every setting with [values] from a backup; missing ones go
   /// back to their defaults. Unknown names fall back the same way on read.
-  Future<void> restoreBackup(Map<String, Object> values) async {
+  Future<void> restoreBackup(
+    Map<String, Object> values, {
+    Map<String, Uint8List> files = const {},
+  }) async {
+    final old = _customSounds;
     for (final k in [...backupKeys, 'sound', 'soundAtStart', 'vibrate']) {
       await _prefs.remove(k);
     }
@@ -98,7 +131,15 @@ class AppSettings extends ChangeNotifier {
           await _prefs.setBool(k, v);
       }
     }
+    for (final MapEntry(:key, :value) in files.entries) {
+      await soundFiles.write(key, value);
+    }
     reload();
+    // Files of sounds the backup doesn't have.
+    final kept = {for (final c in _customSounds) c.file};
+    for (final c in old) {
+      if (!kept.contains(c.file)) await soundFiles.delete(c.file);
+    }
     setWindowAlwaysOnTop(_alwaysOnTop);
   }
 
@@ -110,8 +151,134 @@ class AppSettings extends ChangeNotifier {
   late NotificationMode _notifications;
   late AlertTiming _soundTiming;
   late AlertTiming _vibrateTiming;
-  late AlertSound _alertSound;
+  late String _alertSound;
   late AlertVibration _alertVibration;
+  late List<CustomSound> _customSounds;
+
+  /// Ids in the user's order. Missing ones are appended in their own order.
+  late List<String> _soundOrder;
+  late List<String> _vibrationOrder;
+
+  static List<T> _ordered<T>(
+    List<T> items,
+    String Function(T) id,
+    List<String> order,
+  ) {
+    int rank(T t) {
+      final i = order.indexOf(id(t));
+      return i < 0 ? order.length : i;
+    }
+
+    // Stable: unlisted items keep their natural order after the rest.
+    final indexed = [for (var i = 0; i < items.length; i++) (i, items[i])];
+    indexed.sort((a, b) {
+      final r = rank(a.$2).compareTo(rank(b.$2));
+      return r != 0 ? r : a.$1.compareTo(b.$1);
+    });
+    return [for (final (_, t) in indexed) t];
+  }
+
+  /// Every sound (built-in and custom, not None) in the user's order.
+  List<SoundOption> get sounds => _ordered(
+    [
+      for (final s in AlertSound.sounds) SoundOption.builtIn(s),
+      for (final c in _customSounds) SoundOption.custom(c),
+    ],
+    (o) => o.id,
+    _soundOrder,
+  );
+
+  /// Every vibration (not None) in the user's order.
+  List<AlertVibration> get vibrations =>
+      _ordered(AlertVibration.patterns, (v) => v.name, _vibrationOrder);
+
+  /// The sound with [id], including None; null if there is none (e.g. a
+  /// custom sound that was deleted).
+  SoundOption? soundById(String? id) {
+    if (id == AlertSound.none.name) {
+      return const SoundOption.builtIn(AlertSound.none);
+    }
+    for (final o in sounds) {
+      if (o.id == id) return o;
+    }
+    return null;
+  }
+
+  /// What a phase with sound [id] plays: its own, else the global one.
+  SoundOption soundFor(String? id) =>
+      soundById(id) ??
+      soundById(_alertSound) ??
+      const SoundOption.builtIn(AlertSound.chime);
+
+  set soundOrder(List<String> ids) {
+    _soundOrder = List.of(ids);
+    _prefs.setString('soundOrder', jsonEncode(_soundOrder));
+    notifyListeners();
+  }
+
+  set vibrationOrder(List<AlertVibration> order) {
+    _vibrationOrder = [for (final v in order) v.name];
+    _prefs.setString('vibrationOrder', jsonEncode(_vibrationOrder));
+    notifyListeners();
+  }
+
+  void _saveCustomSounds() => _prefs.setString(
+    'customSounds',
+    jsonEncode([for (final c in _customSounds) c.toJson()]),
+  );
+
+  /// Copies [bytes] into the app and adds it as [label]. [fileName] is the
+  /// picked file's name, for its extension.
+  Future<CustomSound> addSound({
+    required String label,
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    final id = CustomSound.newId();
+    final dot = fileName.lastIndexOf('.');
+    final ext = dot < 0
+        ? ''
+        : fileName.substring(dot).toLowerCase().replaceAll(
+            RegExp(r'[^a-z0-9.]'),
+            '',
+          );
+    final sound = CustomSound(id: id, label: label, file: '$id$ext');
+    await soundFiles.write(sound.file, bytes);
+    _customSounds = [..._customSounds, sound];
+    _saveCustomSounds();
+    notifyListeners();
+    return sound;
+  }
+
+  void renameSound(String id, String label) {
+    _customSounds = [
+      for (final c in _customSounds) c.id == id ? c.copyWith(label: label) : c,
+    ];
+    _saveCustomSounds();
+    notifyListeners();
+  }
+
+  /// Removes a custom sound and its file. Phases that used it, and the
+  /// global choice if it was this one, go back to the default.
+  Future<void> deleteSound(String id) async {
+    final gone = _customSounds.where((c) => c.id == id).toList();
+    _customSounds = [
+      for (final c in _customSounds)
+        if (c.id != id) c,
+    ];
+    _saveCustomSounds();
+    if (_alertSound == id) alertSound = AlertSound.chime.name;
+    notifyListeners();
+    for (final c in gone) {
+      await soundFiles.delete(c.file);
+    }
+  }
+
+  /// Custom sound files, for a backup.
+  Future<Map<String, Uint8List>> soundFilesForBackup() async => {
+    for (final c in _customSounds)
+      c.file: ?await soundFiles.read(c.file),
+  };
 
   /// Vibration for phases that don't pick their own.
   AlertVibration get alertVibration => _alertVibration;
@@ -202,12 +369,12 @@ class AppSettings extends ChangeNotifier {
   AccentPalette get accent => _accent;
   AppStyle get style => _style;
 
-  /// Sound for phases that don't pick their own.
-  AlertSound get alertSound => _alertSound;
+  /// Id of the sound for phases that don't pick their own (never None).
+  String get alertSound => _alertSound;
 
-  set alertSound(AlertSound v) {
+  set alertSound(String v) {
     _alertSound = v;
-    _prefs.setString('alertSound', v.name);
+    _prefs.setString('alertSound', v);
     notifyListeners();
   }
 

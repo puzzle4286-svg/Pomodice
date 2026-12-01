@@ -49,7 +49,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
   late final _label = TextEditingController(text: widget.initial?.label ?? '');
 
   /// Null = the global sound from Settings.
-  late AlertSound? _sound = widget.initial?.sound;
+  late String? _sound = widget.initial?.sound;
 
   /// Null = the global vibration from Settings.
   late AlertVibration? _vibration = widget.initial?.vibration;
@@ -317,6 +317,8 @@ class _PhaseSheetState extends State<_PhaseSheet> {
   Widget _soundTile(ThemeData theme) {
     final settings = AppScope.of(context).settings;
     final global = settings.alertSound;
+    // A deleted custom sound shows (and saves) as Default.
+    final own = settings.soundById(_sound);
     final title = settings.soundAtStart
         ? 'Sound at the start'
         : 'Sound at the end';
@@ -325,13 +327,13 @@ class _PhaseSheetState extends State<_PhaseSheet> {
       leading: const Icon(Icons.music_note_outlined),
       title: Text(title),
       subtitle: Text(
-        _sound == null ? 'Default (${global.label})' : _sound!.label,
+        own == null ? 'Default (${settings.soundFor(null).label})' : own.label,
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () async {
         final r = await pickSound(
           context,
-          selected: _sound,
+          selected: own?.id,
           defaultSound: global,
           title: title,
         );

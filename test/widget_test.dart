@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pomodice/app/app.dart';
 import 'package:pomodice/app/settings.dart';
 import 'package:pomodice/data/preset_store.dart';
+import 'package:pomodice/data/sound_files.dart';
 import 'package:pomodice/models/preset.dart';
 import 'package:pomodice/ui/home_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -524,6 +525,78 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(find.text('Heartbeat'), findsOneWidget);
+  });
+
+  testWidgets('settings adds and rearranges sounds; phases only pick', (
+    tester,
+  ) async {
+    final files = MemorySoundFiles()
+      ..next = (name: 'Birds.mp3', bytes: Uint8List.fromList([1]));
+    soundFiles = files;
+    await pumpApp(tester, const Size(390, 844));
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Default sound'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Default sound'));
+    await tester.pumpAndSettle();
+
+    // Add from a file, with a name.
+    await tester.tap(find.text('Add sound'));
+    await tester.pumpAndSettle();
+    expect(find.text('Name this sound'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Robin');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Robin'), findsOneWidget);
+    expect(files.files, hasLength(1));
+
+    // Drag Robin (last) to the top.
+    final handles = find.byIcon(Icons.drag_handle);
+    expect(handles, findsNWidgets(6));
+    await tester.timedDrag(
+      handles.last,
+      const Offset(0, -400),
+      const Duration(milliseconds: 600),
+    );
+    await tester.pumpAndSettle();
+    double y(String t) => tester.getTopLeft(find.text(t).last).dy;
+    expect(y('Robin'), lessThan(y('Chime')));
+
+    // Rename it.
+    await tester.tap(find.byTooltip('Edit Robin'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Wren');
+    await tester.tap(find.text('Save').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wren'));
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Wren · phases'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // The phase picker uses the same order, without editing.
+    await tester.longPress(find.text('Random focus'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Break'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Sound at the end'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Default (Wren)'), findsOneWidget);
+    await tester.tap(find.text('Sound at the end'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.drag_handle), findsNothing);
+    expect(find.text('Add sound'), findsNothing);
+    expect(y('Wren'), lessThan(y('Chime')));
+    expect(y('None'), lessThan(y('Wren')));
   });
 
   testWidgets('permissions page opens from settings', (tester) async {

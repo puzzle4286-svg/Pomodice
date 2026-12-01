@@ -2,7 +2,9 @@
 // drill), so tests don't depend on what a fresh install ships with.
 
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:pomodice/data/sound_files.dart';
 import 'package:pomodice/models/preset.dart';
 
 /// Shared-preferences value for these timers.
@@ -47,3 +49,27 @@ List<Preset> legacyExamples() => [
     ],
   ),
 ];
+
+/// Custom sound files kept in memory; [next] is what the file dialog
+/// "picks".
+class MemorySoundFiles implements SoundFiles {
+  final files = <String, Uint8List>{};
+  PickedSound? next;
+
+  @override
+  Future<PickedSound?> pick() async => next;
+
+  @override
+  Future<void> write(String file, Uint8List bytes) async =>
+      files[file] = bytes;
+
+  @override
+  Future<Uint8List?> read(String file) async => files[file];
+
+  @override
+  Future<void> delete(String file) async => files.remove(file);
+
+  @override
+  Future<String?> path(String file) async =>
+      files.containsKey(file) ? '/memory/$file' : null;
+}

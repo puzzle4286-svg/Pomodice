@@ -189,8 +189,10 @@ sealed class Phase {
 
   final String label;
 
-  /// Sound when this phase ends; null uses the global sound from Settings.
-  final AlertSound? sound;
+  /// Id of the sound when this phase ends: a built-in [AlertSound] name or
+  /// a custom sound's id. Null, or an id that no longer exists, uses the
+  /// global sound from Settings.
+  final String? sound;
 
   /// Vibration when this phase changes; null uses the global one.
   final AlertVibration? vibration;
@@ -201,13 +203,13 @@ sealed class Phase {
   /// Fields every phase type saves.
   Map<String, dynamic> get _common => {
     'label': label,
-    if (sound != null) 'sound': sound!.name,
+    'sound': ?sound,
     if (vibration != null) 'vibration': vibration!.name,
   };
 
   static Phase fromJson(Map<String, dynamic> j) {
     final label = j['label'] as String? ?? '';
-    final sound = AlertSound.byName(j['sound'] as String?);
+    final sound = j['sound'] as String?;
     final vibration = AlertVibration.byName(j['vibration'] as String?);
     return switch (j['kind']) {
       'random' => RandomPhase(

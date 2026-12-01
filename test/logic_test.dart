@@ -62,7 +62,7 @@ void main() {
       phases: [
         FixedPhase(
           label: 'A',
-          sound: AlertSound.gong,
+          sound: 'gong',
           vibration: AlertVibration.long,
           seconds: 90,
         ),
@@ -78,7 +78,7 @@ void main() {
     );
     final back = Preset.fromJson(p.toJson());
     expect(back.toJson(), p.toJson());
-    expect(back.phases[0].sound, AlertSound.gong);
+    expect(back.phases[0].sound, 'gong');
     expect(back.phases[1].sound, isNull);
     expect(back.phases[0].vibration, AlertVibration.long);
     expect(back.phases[1].vibration, isNull);

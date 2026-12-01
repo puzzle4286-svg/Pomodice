@@ -15,7 +15,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../data/sound_files.dart';
 import '../models/preset.dart';
+import '../models/sound.dart';
 import 'window.dart';
 
 const _channel = MethodChannel('pomodice/alerts');
@@ -24,18 +26,27 @@ bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 AudioPlayer? _player;
 
-Future<void> playSound(AlertSound sound) async {
-  if (sound == AlertSound.none) return;
+Future<void> playSound(SoundOption sound) async {
+  if (sound.isNone) return;
   try {
+    // Custom sounds play from their copy in the app's folder.
+    final custom = sound.custom;
+    final path = custom == null ? null : await soundFiles.path(custom.file);
+    if (custom != null && path == null) throw 'file missing';
     if (_android) {
-      await _channel.invokeMethod<void>('playSound', {'name': sound.name});
+      await _channel.invokeMethod<void>('playSound', {
+        'name': sound.id,
+        'path': ?path,
+      });
       return;
     }
     final p = _player ??= AudioPlayer();
     await p.stop();
-    await p.play(AssetSource(sound.asset));
+    await p.play(
+      path != null ? DeviceFileSource(path) : AssetSource(sound.builtIn!.asset),
+    );
   } catch (e) {
-    debugPrint('Could not play ${sound.name}: $e');
+    debugPrint('Could not play ${sound.id}: $e');
     SystemSound.play(SystemSoundType.alert);
   }
 }

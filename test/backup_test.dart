@@ -5,14 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pomodice/app/settings.dart';
 import 'package:pomodice/data/backup.dart';
 import 'package:pomodice/data/preset_store.dart';
-import 'package:pomodice/models/preset.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('backup round trip restores timers and settings', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final settings = AppSettings(prefs)..alertSound = AlertSound.gong;
+    final settings = AppSettings(prefs)..alertSound = 'gong';
     final store = PresetStore(prefs);
     final original = store.presets;
 
@@ -24,7 +23,7 @@ void main() {
 
     // Change everything, then restore.
     await store.replaceAll([]);
-    settings.alertSound = AlertSound.bell;
+    settings.alertSound = 'bell';
     settings.soundTiming = AlertTiming.off;
 
     final data = BackupData.parse(bytes);
@@ -36,7 +35,7 @@ void main() {
       [for (final p in store.presets) jsonEncode(p.toJson())],
       [for (final p in original) jsonEncode(p.toJson())],
     );
-    expect(settings.alertSound, AlertSound.gong);
+    expect(settings.alertSound, 'gong');
     expect(settings.soundTiming, AlertTiming.end); // the default again
   });
 

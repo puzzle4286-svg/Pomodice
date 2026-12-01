@@ -133,7 +133,7 @@ class SettingsScreen extends StatelessWidget {
                 leading: const Icon(Icons.music_note_outlined),
                 title: const Text('Default sound'),
                 subtitle: Text(
-                  '${s.alertSound.label} · phases can choose their own',
+                  '${s.soundFor(null).label} · phases can choose their own',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {

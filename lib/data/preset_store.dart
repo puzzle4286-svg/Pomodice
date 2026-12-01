@@ -102,14 +102,14 @@ class PresetStore extends ChangeNotifier {
         FixedPhase(label: 'Fixed Duration', seconds: 30),
         RandomPhase(
           label: 'Random Duration',
-          sound: AlertSound.beep,
+          sound: 'beep',
           vibration: AlertVibration.single,
           dice: DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 20)]),
           unit: TimeUnit.seconds,
         ),
         MultiplyPhase(
           label: 'Multiply Duration',
-          sound: AlertSound.knock,
+          sound: 'knock',
           vibration: AlertVibration.heartbeat,
         ),
       ],
@@ -121,7 +121,7 @@ class PresetStore extends ChangeNotifier {
       loop: true,
       phases: const [
         FixedPhase(label: 'Active', seconds: 2700),
-        FixedPhase(label: 'Rest', sound: AlertSound.gong, seconds: 900),
+        FixedPhase(label: 'Rest', sound: 'gong', seconds: 900),
       ],
     ),
   ];

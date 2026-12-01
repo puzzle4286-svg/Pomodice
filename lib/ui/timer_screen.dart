@@ -154,7 +154,7 @@ class _TimerScreenState extends State<TimerScreen>
       vibrate(phaseFor(s.vibrateTiming)?.vibration ?? s.alertVibration);
     }
     if (fires(s.soundTiming)) {
-      await playSound(phaseFor(s.soundTiming)?.sound ?? s.alertSound);
+      await playSound(s.soundFor(phaseFor(s.soundTiming)?.sound));
     }
   }
 

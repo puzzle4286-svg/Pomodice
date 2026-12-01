@@ -17,7 +17,8 @@ object AlertSounds {
     private val loaded = mutableSetOf<Int>()
     private val pending = mutableSetOf<Int>()
 
-    fun play(context: Context, name: String) {
+    /** [path] is a custom sound's file; built-in sounds come by [name]. */
+    fun play(context: Context, name: String, path: String? = null) {
         val p = pool ?: SoundPool.Builder()
             .setMaxStreams(2)
             .setAudioAttributes(
@@ -36,7 +37,7 @@ object AlertSounds {
                     }
                 }
             }
-        val id = ids.getOrPut(name) { p.load(file(context, name).path, 1) }
+        val id = ids.getOrPut(path ?: name) { p.load(path ?: file(context, name).path, 1) }
         if (id in loaded) p.play(id, 1f, 1f, 1, 0, 1f) else pending += id
     }
 

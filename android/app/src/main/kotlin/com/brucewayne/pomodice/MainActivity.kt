@@ -35,7 +35,11 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "playSound" -> {
-                        AlertSounds.play(this, call.argument<String>("name") ?: "chime")
+                        AlertSounds.play(
+                            this,
+                            call.argument<String>("name") ?: "chime",
+                            call.argument<String>("path"),
+                        )
                         result.success(null)
                     }
                     "startRun" -> {
