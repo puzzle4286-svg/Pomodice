@@ -20,8 +20,7 @@ class CustomSound {
 
   static const idPrefix = 'custom-';
 
-  static String newId() =>
-      '$idPrefix${DateTime.now().microsecondsSinceEpoch}';
+  static String newId() => '$idPrefix${DateTime.now().microsecondsSinceEpoch}';
 
   CustomSound copyWith({String? label}) =>
       CustomSound(id: id, label: label ?? this.label, file: file);
@@ -51,4 +50,73 @@ class SoundOption {
   String get id => builtIn?.name ?? custom!.id;
   String get label => builtIn?.label ?? custom!.label;
   bool get isNone => builtIn == AlertSound.none;
+}
+
+/// A vibration the user recorded, with their own name for it.
+class CustomVibration {
+  const CustomVibration({
+    required this.id,
+    required this.label,
+    required this.pattern,
+  });
+
+  /// `custom-<microseconds>`; what phases and settings store.
+  final String id;
+  final String label;
+
+  /// Off/on milliseconds, starting with a pause (like [AlertVibration]).
+  final List<int> pattern;
+
+  /// Longest a recorded vibration may run, pauses included.
+  static const maxMs = 5000;
+
+  static String newId() => CustomSound.newId();
+
+  CustomVibration copyWith({String? label}) =>
+      CustomVibration(id: id, label: label ?? this.label, pattern: pattern);
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'label': label,
+    'pattern': pattern,
+  };
+
+  static CustomVibration? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final id = j['id'], label = j['label'], pattern = j['pattern'];
+    if (id is! String || label is! String || pattern is! List) return null;
+    final ms = [
+      for (final p in pattern)
+        if (p is num) p.toInt().clamp(0, maxMs),
+    ];
+    if (ms.length < 2) return null;
+    return CustomVibration(id: id, label: label, pattern: clampPattern(ms));
+  }
+
+  /// Cuts [pattern] so it runs [maxMs] at most.
+  static List<int> clampPattern(List<int> pattern) {
+    final out = <int>[];
+    var left = maxMs;
+    for (final p in pattern) {
+      if (left <= 0) break;
+      final v = p.clamp(0, left);
+      out.add(v);
+      left -= v;
+    }
+    return out;
+  }
+}
+
+/// One choice in a vibration list: built-in or recorded.
+class VibrationOption {
+  const VibrationOption.builtIn(AlertVibration this.builtIn) : custom = null;
+  const VibrationOption.custom(CustomVibration this.custom) : builtIn = null;
+
+  final AlertVibration? builtIn;
+  final CustomVibration? custom;
+
+  String get id => builtIn?.name ?? custom!.id;
+  String get label => builtIn?.label ?? custom!.label;
+  List<int> get pattern => builtIn?.pattern ?? custom!.pattern;
+  bool get isNone => builtIn == AlertVibration.none;
 }

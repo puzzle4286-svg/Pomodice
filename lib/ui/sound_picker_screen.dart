@@ -15,6 +15,7 @@ import '../data/sound_files.dart';
 import '../models/preset.dart';
 import '../platform/alerts.dart';
 import 'home_screen.dart' show contentMaxWidth;
+import 'vibration_recorder.dart';
 
 /// What the picker returns: the chosen option, or null for "Default".
 /// The picker itself returns null when closed without saving.
@@ -22,13 +23,20 @@ typedef AlertChoice<T> = ({T? value});
 
 /// Settings-only list editing. Changes apply straight away.
 class _Manage<T> {
-  const _Manage({required this.reorder, this.add, this.edit, this.editable});
+  const _Manage({
+    required this.reorder,
+    this.add,
+    this.addLabel = 'Add',
+    this.edit,
+    this.editable,
+  });
 
   /// Saves the new order of every option.
   final void Function(List<T>) reorder;
 
   /// Adds a new option; returns nothing (the list rebuilds).
   final Future<void> Function(BuildContext)? add;
+  final String addLabel;
 
   /// Renames or deletes [T].
   final Future<void> Function(BuildContext, T)? edit;
@@ -97,33 +105,67 @@ Future<AlertChoice<String>?> pickSound(
         : _Manage(
             reorder: (ids) => s.soundOrder = ids,
             add: (context) => _addSound(context, s),
+            addLabel: 'Add sound',
             editable: (id) => s.soundById(id)?.custom != null,
-            edit: (context, id) => _editSound(context, s, id),
+            edit: (context, id) async {
+              final c = s.soundById(id)?.custom;
+              if (c == null) return;
+              await _editCustom(
+                context,
+                kind: 'sound',
+                label: c.label,
+                rename: (l) => s.renameSound(id, l),
+                delete: () => s.deleteSound(id),
+              );
+            },
           ),
   );
 }
 
-Future<AlertChoice<AlertVibration>?> pickVibration(
+/// Vibration by id (see [AppSettings.vibrationById]). From Settings (no
+/// [defaultVibration]) the list can be rearranged and new ones recorded.
+Future<AlertChoice<String>?> pickVibration(
   BuildContext context, {
-  required AlertVibration? selected,
-  AlertVibration? defaultVibration,
+  required String? selected,
+  String? defaultVibration,
   String title = 'Default vibration',
 }) {
   final s = AppScope.of(context).settings;
-  return _pickAlert<AlertVibration>(
+  return _pickAlert<String>(
     context,
     title: title,
     options: () => [
-      if (defaultVibration != null) AlertVibration.none,
-      ...s.vibrations,
+      if (defaultVibration != null) AlertVibration.none.name,
+      for (final o in s.vibrations) o.id,
     ],
-    label: (v) => v.label,
-    preview: vibrate,
+    label: (id) => s.vibrationById(id)?.label ?? 'Missing vibration',
+    preview: (id) => vibrate(s.vibrationFor(id)),
     selected: selected,
     defaultValue: defaultVibration,
+    hint: defaultVibration != null
+        ? null
+        : 'Vibrations are limited to 5 seconds.',
     manage: defaultVibration != null
         ? null
-        : _Manage(reorder: (order) => s.vibrationOrder = order),
+        : _Manage(
+            reorder: (ids) => s.vibrationOrder = ids,
+            add: (context) => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => VibrationRecorder(settings: s)),
+            ),
+            addLabel: 'New vibration',
+            editable: (id) => s.vibrationById(id)?.custom != null,
+            edit: (context, id) async {
+              final c = s.vibrationById(id)?.custom;
+              if (c == null) return;
+              await _editCustom(
+                context,
+                kind: 'vibration',
+                label: c.label,
+                rename: (l) => s.renameVibration(id, l),
+                delete: () async => s.deleteVibration(id),
+              );
+            },
+          ),
   );
 }
 
@@ -158,24 +200,26 @@ Future<void> _addSound(BuildContext context, AppSettings s) async {
   }
 }
 
-/// Rename, or delete after a confirm.
-Future<void> _editSound(BuildContext context, AppSettings s, String id) async {
-  final sound = s.soundById(id)?.custom;
-  if (sound == null) return;
-  final label = await _askName(
+/// Rename, or delete after a confirm, a custom [kind] ("sound").
+Future<void> _editCustom(
+  BuildContext context, {
+  required String kind,
+  required String label,
+  required void Function(String) rename,
+  required Future<void> Function() delete,
+}) async {
+  final name = await _askName(
     context,
-    title: 'Edit sound',
-    initial: sound.label,
+    title: 'Edit $kind',
+    initial: label,
     action: 'Save',
     onDelete: () async {
       final yes = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           scrollable: true,
-          title: Text('Delete ${sound.label}?'),
-          content: const Text(
-            'Phases that use it go back to the default sound.',
-          ),
+          title: Text('Delete $label?'),
+          content: Text('Phases that use it go back to the default $kind.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -194,14 +238,14 @@ Future<void> _editSound(BuildContext context, AppSettings s, String id) async {
       );
       if (yes != true) return false;
       try {
-        await s.deleteSound(id);
+        await delete();
       } catch (e) {
         if (context.mounted) _snack(context, 'Could not delete that: $e');
       }
       return true;
     },
   );
-  if (label != null && label != sound.label) s.renameSound(id, label);
+  if (name != null && name != label) rename(name);
 }
 
 /// A name dialog. Returns the trimmed name, or null when cancelled (or
@@ -367,13 +411,15 @@ class _AlertPickerState<T extends Object> extends State<_AlertPicker<T>> {
               ),
             ],
           ),
-          floatingActionButton: manage?.add == null
-              ? null
-              : FloatingActionButton.extended(
-                  onPressed: () => manage!.add!(context),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add sound'),
-                ),
+          floatingActionButton: switch (manage) {
+            _Manage(:final add?, :final addLabel) =>
+              FloatingActionButton.extended(
+                onPressed: () => add(context),
+                icon: const Icon(Icons.add),
+                label: Text(addLabel),
+              ),
+            _ => null,
+          },
           body: SafeArea(
             child: Align(
               alignment: Alignment.topCenter,
@@ -411,12 +457,8 @@ class _AlertPickerState<T extends Object> extends State<_AlertPicker<T>> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       children: [
         ?_hint(context),
-        if (def != null) _option(
-            context,
-            null,
-            'Default',
-            subtitle: widget.label(def),
-          ),
+        if (def != null)
+          _option(context, null, 'Default', subtitle: widget.label(def)),
         for (final v in options) _option(context, v, widget.label(v)),
       ],
     );

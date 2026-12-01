@@ -61,17 +61,31 @@ void main() {
 
   test('vibration order is saved; unknown names are ignored', () {
     final s = AppSettings(prefs);
-    expect(s.vibrations.first, AlertVibration.single);
-    s.vibrationOrder = [AlertVibration.heartbeat, AlertVibration.long];
-    expect(AppSettings(prefs).vibrations, [
-      AlertVibration.heartbeat,
-      AlertVibration.long,
-      AlertVibration.single,
-      AlertVibration.double,
-      AlertVibration.triple,
+    List<String> vids(AppSettings s) => [for (final o in s.vibrations) o.id];
+    expect(vids(s).first, 'single');
+    s.vibrationOrder = ['heartbeat', 'long'];
+    expect(vids(AppSettings(prefs)), [
+      'heartbeat',
+      'long',
+      'single',
+      'double',
+      'triple',
     ]);
     prefs.setString('vibrationOrder', 'not json');
-    expect(AppSettings(prefs).vibrations.first, AlertVibration.single);
+    expect(vids(AppSettings(prefs)).first, 'single');
+  });
+
+  test('recorded vibrations are capped, renamed and deleted', () {
+    final s = AppSettings(prefs);
+    final v = s.addVibration(label: 'Knock', pattern: [0, 3000, 1000, 3000]);
+    expect(v.pattern, [0, 3000, 1000, 1000]); // 5 s in all
+    expect(s.vibrations.last.id, v.id);
+    s.alertVibration = v.id;
+    s.renameVibration(v.id, 'Tap');
+    expect(AppSettings(prefs).vibrationFor(null).label, 'Tap');
+    s.deleteVibration(v.id);
+    expect(s.alertVibration, 'double');
+    expect(s.vibrationFor(v.id).id, 'double');
   });
 
   test('backup carries custom sounds and their order', () async {

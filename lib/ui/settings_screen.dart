@@ -166,7 +166,7 @@ class SettingsScreen extends StatelessWidget {
                 leading: const Icon(Icons.vibration),
                 title: const Text('Default vibration'),
                 subtitle: Text(
-                  '${s.alertVibration.label} · phases can choose their own',
+                  '${s.vibrationFor(null).label} · phases can choose their own',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {

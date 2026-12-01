@@ -9,6 +9,7 @@ import 'package:pomodice/data/preset_store.dart';
 import 'package:pomodice/data/sound_files.dart';
 import 'package:pomodice/models/preset.dart';
 import 'package:pomodice/ui/home_screen.dart';
+import 'package:pomodice/ui/vibration_recorder.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures.dart';
@@ -599,6 +600,59 @@ void main() {
     expect(y('None'), lessThan(y('Wren')));
   });
 
+  testWidgets('settings records a vibration, capped at 5 seconds', (
+    tester,
+  ) async {
+    final clock = _FakeStopwatch();
+    recorderClock = () => clock;
+    addTearDown(() => recorderClock = Stopwatch.new);
+    await pumpApp(tester, const Size(390, 844));
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Default vibration'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Default vibration'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vibrations are limited to 5 seconds.'), findsOneWidget);
+    await tester.tap(find.text('New vibration'));
+    await tester.pumpAndSettle();
+
+    final pad = find.text('Hold');
+    expect(find.textContaining('starts with your first press'), findsOneWidget);
+    // Buzz 1 s, pause 1 s, then hold well past the limit.
+    var g = await tester.startGesture(tester.getCenter(pad));
+    clock.ms = 1000;
+    await tester.pump(const Duration(milliseconds: 40));
+    await g.up();
+    // The countdown keeps going while the pad is let go.
+    clock.ms = 1500;
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(find.text('3.5 s left'), findsOneWidget);
+    clock.ms = 2000;
+    g = await tester.startGesture(tester.getCenter(pad));
+    clock.ms = 9000;
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(find.text('Time is up'), findsOneWidget);
+    await g.up();
+    await tester.pump();
+    expect(find.text('Full'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Knock');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Knock'), findsOneWidget);
+    expect(find.byTooltip('Edit Knock'), findsOneWidget);
+
+    final s = AppScope.of(tester.element(find.text('Knock'))).settings;
+    expect(s.vibrations.last.pattern, [0, 1000, 1000, 3000]);
+  });
+
   testWidgets('permissions page opens from settings', (tester) async {
     await pumpApp(tester, const Size(390, 844));
     // Fake the Android side.
@@ -665,4 +719,18 @@ void main() {
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.theme!.colorScheme.surface, Colors.black);
   });
+}
+
+/// A stopwatch the test moves by hand.
+class _FakeStopwatch implements Stopwatch {
+  int ms = 0;
+
+  @override
+  int get elapsedMilliseconds => ms;
+
+  @override
+  void start() {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

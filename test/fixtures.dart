@@ -60,8 +60,7 @@ class MemorySoundFiles implements SoundFiles {
   Future<PickedSound?> pick() async => next;
 
   @override
-  Future<void> write(String file, Uint8List bytes) async =>
-      files[file] = bytes;
+  Future<void> write(String file, Uint8List bytes) async => files[file] = bytes;
 
   @override
   Future<Uint8List?> read(String file) async => files[file];

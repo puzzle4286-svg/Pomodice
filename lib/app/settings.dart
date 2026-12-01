@@ -54,12 +54,6 @@ class AppSettings extends ChangeNotifier {
     _soundTiming = _readTiming(_prefs);
     _vibrateTiming = _readVibrateTiming(_prefs);
     // The global default is never None (that is per phase only).
-    _alertVibration = switch (AlertVibration.byName(
-      _prefs.getString('alertVibration'),
-    )) {
-      final v? when v != AlertVibration.none => v,
-      _ => AlertVibration.double,
-    };
     _customSounds = [
       for (final j in _jsonList(_prefs.getString('customSounds')))
         ?CustomSound.fromJson(j),
@@ -72,6 +66,14 @@ class AppSettings extends ChangeNotifier {
       for (final j in _jsonList(_prefs.getString('vibrationOrder')))
         if (j is String) j,
     ];
+    _customVibrations = [
+      for (final j in _jsonList(_prefs.getString('customVibrations')))
+        ?CustomVibration.fromJson(j),
+    ];
+    final savedVibration = _prefs.getString('alertVibration');
+    _alertVibration = vibrations.any((o) => o.id == savedVibration)
+        ? savedVibration!
+        : AlertVibration.double.name;
     final saved = _prefs.getString('alertSound');
     _alertSound = sounds.any((o) => o.id == saved)
         ? saved!
@@ -104,6 +106,7 @@ class AppSettings extends ChangeNotifier {
     'notifications',
     'alwaysOnTop',
     'customSounds',
+    'customVibrations',
     'soundOrder',
     'vibrationOrder',
   ];
@@ -152,8 +155,9 @@ class AppSettings extends ChangeNotifier {
   late AlertTiming _soundTiming;
   late AlertTiming _vibrateTiming;
   late String _alertSound;
-  late AlertVibration _alertVibration;
+  late String _alertVibration;
   late List<CustomSound> _customSounds;
+  late List<CustomVibration> _customVibrations;
 
   /// Ids in the user's order. Missing ones are appended in their own order.
   late List<String> _soundOrder;
@@ -188,9 +192,73 @@ class AppSettings extends ChangeNotifier {
     _soundOrder,
   );
 
-  /// Every vibration (not None) in the user's order.
-  List<AlertVibration> get vibrations =>
-      _ordered(AlertVibration.patterns, (v) => v.name, _vibrationOrder);
+  /// Every vibration (built-in and recorded, not None) in the user's order.
+  List<VibrationOption> get vibrations => _ordered(
+    [
+      for (final v in AlertVibration.patterns) VibrationOption.builtIn(v),
+      for (final c in _customVibrations) VibrationOption.custom(c),
+    ],
+    (o) => o.id,
+    _vibrationOrder,
+  );
+
+  /// The vibration with [id], including None; null if there is none.
+  VibrationOption? vibrationById(String? id) {
+    if (id == AlertVibration.none.name) {
+      return const VibrationOption.builtIn(AlertVibration.none);
+    }
+    for (final o in vibrations) {
+      if (o.id == id) return o;
+    }
+    return null;
+  }
+
+  /// What a phase with vibration [id] uses: its own, else the global one.
+  VibrationOption vibrationFor(String? id) =>
+      vibrationById(id) ??
+      vibrationById(_alertVibration) ??
+      const VibrationOption.builtIn(AlertVibration.double);
+
+  void _saveCustomVibrations() => _prefs.setString(
+    'customVibrations',
+    jsonEncode([for (final c in _customVibrations) c.toJson()]),
+  );
+
+  CustomVibration addVibration({
+    required String label,
+    required List<int> pattern,
+  }) {
+    final v = CustomVibration(
+      id: CustomVibration.newId(),
+      label: label,
+      pattern: CustomVibration.clampPattern(pattern),
+    );
+    _customVibrations = [..._customVibrations, v];
+    _saveCustomVibrations();
+    notifyListeners();
+    return v;
+  }
+
+  void renameVibration(String id, String label) {
+    _customVibrations = [
+      for (final c in _customVibrations)
+        c.id == id ? c.copyWith(label: label) : c,
+    ];
+    _saveCustomVibrations();
+    notifyListeners();
+  }
+
+  /// Removes a recorded vibration. Phases that used it, and the global
+  /// choice if it was this one, go back to the default.
+  void deleteVibration(String id) {
+    _customVibrations = [
+      for (final c in _customVibrations)
+        if (c.id != id) c,
+    ];
+    _saveCustomVibrations();
+    if (_alertVibration == id) alertVibration = AlertVibration.double.name;
+    notifyListeners();
+  }
 
   /// The sound with [id], including None; null if there is none (e.g. a
   /// custom sound that was deleted).
@@ -216,8 +284,8 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  set vibrationOrder(List<AlertVibration> order) {
-    _vibrationOrder = [for (final v in order) v.name];
+  set vibrationOrder(List<String> ids) {
+    _vibrationOrder = List.of(ids);
     _prefs.setString('vibrationOrder', jsonEncode(_vibrationOrder));
     notifyListeners();
   }
@@ -238,10 +306,10 @@ class AppSettings extends ChangeNotifier {
     final dot = fileName.lastIndexOf('.');
     final ext = dot < 0
         ? ''
-        : fileName.substring(dot).toLowerCase().replaceAll(
-            RegExp(r'[^a-z0-9.]'),
-            '',
-          );
+        : fileName
+              .substring(dot)
+              .toLowerCase()
+              .replaceAll(RegExp(r'[^a-z0-9.]'), '');
     final sound = CustomSound(id: id, label: label, file: '$id$ext');
     await soundFiles.write(sound.file, bytes);
     _customSounds = [..._customSounds, sound];
@@ -276,16 +344,16 @@ class AppSettings extends ChangeNotifier {
 
   /// Custom sound files, for a backup.
   Future<Map<String, Uint8List>> soundFilesForBackup() async => {
-    for (final c in _customSounds)
-      c.file: ?await soundFiles.read(c.file),
+    for (final c in _customSounds) c.file: ?await soundFiles.read(c.file),
   };
 
   /// Vibration for phases that don't pick their own.
-  AlertVibration get alertVibration => _alertVibration;
+  /// Id of the vibration for phases that don't pick their own (never None).
+  String get alertVibration => _alertVibration;
 
-  set alertVibration(AlertVibration v) {
+  set alertVibration(String v) {
     _alertVibration = v;
-    _prefs.setString('alertVibration', v.name);
+    _prefs.setString('alertVibration', v);
     notifyListeners();
   }
 

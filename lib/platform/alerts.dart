@@ -16,7 +16,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../data/sound_files.dart';
-import '../models/preset.dart';
 import '../models/sound.dart';
 import 'window.dart';
 
@@ -51,16 +50,29 @@ Future<void> playSound(SoundOption sound) async {
   }
 }
 
-Future<void> vibrate(AlertVibration v) async {
-  if (v == AlertVibration.none) return;
+Future<void> vibrate(VibrationOption v) => vibratePattern(v.pattern);
+
+/// Plays off/on milliseconds; replaces any vibration still running.
+Future<void> vibratePattern(List<int> pattern) async {
+  if (pattern.length < 2) return;
   try {
     if (_android) {
-      await _channel.invokeMethod<void>('vibrate', {'pattern': v.pattern});
+      await _channel.invokeMethod<void>('vibrate', {'pattern': pattern});
     } else {
       await HapticFeedback.heavyImpact();
     }
   } catch (e) {
     debugPrint('Could not vibrate: $e');
+  }
+}
+
+/// Stops any vibration (Android only).
+Future<void> stopVibration() async {
+  if (!_android) return;
+  try {
+    await _channel.invokeMethod<void>('stopVibration');
+  } catch (e) {
+    debugPrint('Could not stop vibrating: $e');
   }
 }
 

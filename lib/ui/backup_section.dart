@@ -68,10 +68,7 @@ class _BackupSectionState extends State<BackupSection> {
     if (!mounted) return;
     final scope = AppScope.of(context);
     await scope.store.replaceAll(data.presets);
-    await scope.settings.restoreBackup(
-      data.settings,
-      files: data.soundFiles,
-    );
+    await scope.settings.restoreBackup(data.settings, files: data.soundFiles);
     if (mounted) _snack('Backup restored');
   });
 

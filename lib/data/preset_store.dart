@@ -103,14 +103,14 @@ class PresetStore extends ChangeNotifier {
         RandomPhase(
           label: 'Random Duration',
           sound: 'beep',
-          vibration: AlertVibration.single,
+          vibration: 'single',
           dice: DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 20)]),
           unit: TimeUnit.seconds,
         ),
         MultiplyPhase(
           label: 'Multiply Duration',
           sound: 'knock',
-          vibration: AlertVibration.heartbeat,
+          vibration: 'heartbeat',
         ),
       ],
     ),

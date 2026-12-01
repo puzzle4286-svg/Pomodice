@@ -34,6 +34,10 @@ class MainActivity : FlutterActivity() {
                         vibrate(pattern)
                         result.success(null)
                     }
+                    "stopVibration" -> {
+                        vibrator()?.cancel()
+                        result.success(null)
+                    }
                     "playSound" -> {
                         AlertSounds.play(
                             this,

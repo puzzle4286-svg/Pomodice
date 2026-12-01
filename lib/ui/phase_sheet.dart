@@ -52,7 +52,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
   late String? _sound = widget.initial?.sound;
 
   /// Null = the global vibration from Settings.
-  late AlertVibration? _vibration = widget.initial?.vibration;
+  late String? _vibration = widget.initial?.vibration;
 
   // Fixed draft.
   late final int _fixedStart = switch (widget.initial) {
@@ -346,6 +346,8 @@ class _PhaseSheetState extends State<_PhaseSheet> {
   Widget _vibrationTile() {
     final settings = AppScope.of(context).settings;
     final global = settings.alertVibration;
+    // A deleted recorded vibration shows (and saves) as Default.
+    final own = settings.vibrationById(_vibration);
     final title = settings.vibrateTiming == AlertTiming.start
         ? 'Vibration at the start'
         : 'Vibration at the end';
@@ -354,14 +356,16 @@ class _PhaseSheetState extends State<_PhaseSheet> {
       leading: const Icon(Icons.vibration),
       title: Text(title),
       subtitle: Text(
-        (_vibration == null ? 'Default (${global.label})' : _vibration!.label) +
+        (own == null
+                ? 'Default (${settings.vibrationFor(null).label})'
+                : own.label) +
             (isMobilePlatform ? '' : '\nNo effect on desktop'),
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () async {
         final r = await pickVibration(
           context,
-          selected: _vibration,
+          selected: own?.id,
           defaultVibration: global,
           title: title,
         );
