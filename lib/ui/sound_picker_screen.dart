@@ -91,9 +91,7 @@ Future<AlertChoice<String>?> pickSound(
     preview: (id) => playSound(s.soundFor(id)),
     selected: selected,
     defaultValue: defaultSound,
-    hint: defaultSound != null
-        ? null
-        : 'Drag to rearrange. The order is used everywhere.',
+    hint: defaultSound != null ? null : 'Sounds are limited to 5 seconds.',
     manage: defaultSound != null
         ? null
         : _Manage(
@@ -123,9 +121,6 @@ Future<AlertChoice<AlertVibration>?> pickVibration(
     preview: vibrate,
     selected: selected,
     defaultValue: defaultVibration,
-    hint: defaultVibration != null
-        ? null
-        : 'Drag to rearrange. The order is used everywhere.',
     manage: defaultVibration != null
         ? null
         : _Manage(reorder: (order) => s.vibrationOrder = order),
@@ -149,6 +144,7 @@ Future<void> _addSound(BuildContext context, AppSettings s) async {
       title: 'Name this sound',
       initial: suggested,
       action: 'Add',
+      helper: 'Plays for 5 seconds at most.',
     );
     if (label == null) return;
     final sound = await s.addSound(
@@ -215,6 +211,7 @@ Future<String?> _askName(
   required String title,
   required String initial,
   required String action,
+  String? helper,
   Future<bool> Function()? onDelete,
 }) => showDialog<String>(
   context: context,
@@ -222,6 +219,7 @@ Future<String?> _askName(
     title: title,
     initial: initial,
     action: action,
+    helper: helper,
     onDelete: onDelete,
   ),
 );
@@ -231,12 +229,14 @@ class _NameDialog extends StatefulWidget {
     required this.title,
     required this.initial,
     required this.action,
+    this.helper,
     this.onDelete,
   });
 
   final String title;
   final String initial;
   final String action;
+  final String? helper;
   final Future<bool> Function()? onDelete;
 
   @override
@@ -268,9 +268,10 @@ class _NameDialogState extends State<_NameDialog> {
         autofocus: true,
         maxLength: 30,
         textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           labelText: 'Name',
-          border: OutlineInputBorder(),
+          helperText: widget.helper,
+          border: const OutlineInputBorder(),
         ),
         onSubmitted: (_) => _save(),
       ),
