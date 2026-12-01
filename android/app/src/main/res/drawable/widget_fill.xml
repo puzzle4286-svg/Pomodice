@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's background in the widget picker's preview; on the home
+     screen it is drawn at run time with the progress ring. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FF211F1F" />
+    <corners android:radius="24dp" />
+</shape>

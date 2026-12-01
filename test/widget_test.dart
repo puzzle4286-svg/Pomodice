@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -6,9 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pomodice/app/app.dart';
 import 'package:pomodice/app/settings.dart';
 import 'package:pomodice/data/preset_store.dart';
+import 'package:pomodice/engine/timer_run.dart';
 import 'package:pomodice/data/sound_files.dart';
 import 'package:pomodice/models/preset.dart';
 import 'package:pomodice/platform/app_icon.dart';
+import 'package:pomodice/platform/home_widget.dart';
 import 'package:pomodice/ui/home_screen.dart';
 import 'package:pomodice/ui/vibration_recorder.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -684,6 +688,72 @@ void main() {
     await tester.pump();
     expect(s.timerShape, TimerShape.circle);
     expect(s.toBackup()['timerShape'], 'circle');
+  });
+
+  testWidgets('widget buttons run a timer without the timer screen', (
+    tester,
+  ) async {
+    await pumpApp(tester, const Size(390, 844));
+    final scope = AppScope.of(tester.element(find.byType(HomeScreen)));
+    final store = scope.store, runs = scope.runs;
+    final focus = store.presets.firstWhere((p) => p.name == 'Random focus');
+    final drill = store.presets.firstWhere((p) => p.name == 'Dice drill');
+    void press(Map<String, Object?> c) => widgetCommand(store, runs, c);
+
+    // Start: the run begins at once; the app shows it when it is open.
+    press({'action': 'start', 'presetId': focus.id});
+    expect(runs.run?.preset.id, focus.id);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Pause'), findsOneWidget);
+
+    // Start again: left running. Pause and skip work from the widget.
+    final run = runs.run;
+    press({'action': 'start', 'presetId': focus.id});
+    expect(runs.run, same(run));
+    press({'action': 'pause'});
+    expect(runs.run!.paused, isTrue);
+    press({'action': 'skip'});
+    expect(runs.run!.current!.index, 1);
+    press({'action': 'pause'});
+    expect(runs.run!.paused, isFalse);
+
+    // Another timer replaces it, and its screen follows.
+    press({'action': 'start', 'presetId': drill.id});
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(runs.run?.preset.id, drill.id);
+    expect(find.text('Warm up'), findsWidgets);
+    expect(find.text('Stop'), findsOneWidget);
+
+    // Stop closes the screen; unknown timers are ignored.
+    press({'action': 'stop'});
+    await tester.pumpAndSettle();
+    expect(runs.run, isNull);
+    expect(find.text('Stop'), findsNothing);
+    press({'action': 'start', 'presetId': 'gone'});
+    expect(runs.run, isNull);
+  });
+
+  test('widget data: first phase, counter and countdown', () {
+    final p = legacyExamples().first;
+    final presets = jsonDecode(presetsJson([p])) as List;
+    expect(presets.single['phase'], 'Focus');
+    final run = TimerRun(p)..start();
+    final j = jsonDecode(runJson(run)) as Map;
+    expect(j['phase'], 'Focus');
+    expect(j['count'], 'Phase 1 of 2');
+    expect(j['round'], 'Round 1');
+    expect(j['total'], greaterThan(0));
+    expect(j['endsAt'], greaterThan(0));
+    expect(j['detail'], isNotEmpty);
+    expect(j['next'], everyElement(isNot(contains(' · '))));
+    // Looping: the next three wrap round to the first phase.
+    expect((j['next'] as List).length, 3);
+    run.pause();
+    expect((jsonDecode(runJson(run)) as Map)['remaining'], greaterThan(0));
   });
 
   testWidgets('permissions page opens from settings', (tester) async {

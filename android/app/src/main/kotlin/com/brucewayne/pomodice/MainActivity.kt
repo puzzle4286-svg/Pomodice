@@ -1,20 +1,17 @@
 package com.brucewayne.pomodice
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.os.VibrationAttributes
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
@@ -24,8 +21,16 @@ class MainActivity : FlutterActivity() {
     /** True while another app's screen (e.g. the file picker) is open for us. */
     private var awaitingResult = false
 
-    /** A timer is running (its background service is on). */
-    private var timerRunning = false
+    override fun provideFlutterEngine(context: Context): FlutterEngine =
+        PomodiceEngine.get(context)
+
+    /** The engine (and a running timer) outlives this screen. */
+    override fun shouldDestroyEngineWithHost(): Boolean = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        PomodiceEngine.activity = this
+        super.onCreate(savedInstanceState)
+    }
 
     @Deprecated("Still used by plugins such as file_picker")
     @Suppress("DEPRECATION")
@@ -47,73 +52,26 @@ class MainActivity : FlutterActivity() {
         // only applied once the user has left the app: not while a picker we
         // opened is in front (it would lose its result), and not while a
         // timer runs (closing the screen would stop it).
-        if (!awaitingResult && !timerRunning && !isChangingConfigurations) {
+        if (!awaitingResult && !PomodiceEngine.timerRunning && !isChangingConfigurations) {
             AppIcon.applyPending(this)
         }
     }
 
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        AppIcon.register(this, flutterEngine.dartExecutor.binaryMessenger)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pomodice/alerts")
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    // Real vibrator: Flutter's HapticFeedback is touch feedback,
-                    // a tiny tick that is skipped when touch haptics are off.
-                    "vibrate" -> {
-                        val pattern = call.argument<List<Number>>("pattern")
-                            ?.map { it.toLong() }?.toLongArray()
-                            ?: longArrayOf(0, 300, 150, 300)
-                        vibrate(pattern)
-                        result.success(null)
-                    }
-                    "stopVibration" -> {
-                        vibrator()?.cancel()
-                        result.success(null)
-                    }
-                    "playSound" -> {
-                        AlertSounds.play(
-                            this,
-                            call.argument<String>("name") ?: "chime",
-                            call.argument<String>("path"),
-                        )
-                        result.success(null)
-                    }
-                    "startRun" -> {
-                        timerRunning = true
-                        askForNotifications()
-                        val intent = Intent(this, TimerService::class.java).apply {
-                            putExtra(TimerService.EXTRA_TITLE, call.argument<String>("title"))
-                            putExtra(TimerService.EXTRA_TEXT, call.argument<String>("text"))
-                            putExtra(TimerService.EXTRA_ENDS_AT, call.argument<Number>("endsAt")?.toLong() ?: 0L)
-                            putExtra(TimerService.EXTRA_MODE, call.argument<String>("mode"))
-                            putExtra(TimerService.EXTRA_PROGRESS, call.argument<Number>("progress")?.toInt() ?: -1)
-                            putExtra(TimerService.EXTRA_NEW_PHASE, call.argument<Boolean>("newPhase") ?: false)
-                            putExtra(TimerService.EXTRA_PHASE_TITLE, call.argument<String>("phaseTitle"))
-                            putExtra(TimerService.EXTRA_PHASE_TEXT, call.argument<String>("phaseText"))
-                        }
-                        startForegroundService(intent)
-                        result.success(null)
-                    }
-                    "permissions" -> result.success(permissionStatus())
-                    "requestNotifications" -> requestNotifications(result)
-                    "requestBattery" -> {
-                        requestBattery()
-                        result.success(null)
-                    }
-                    "stopRun" -> {
-                        timerRunning = false
-                        stopService(Intent(this, TimerService::class.java))
-                        result.success(null)
-                    }
-                    else -> result.notImplemented()
-                }
+    /** Channel calls that need this screen (permission dialogs, settings pages). */
+    fun onAlertsCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "permissions" -> result.success(permissionStatus())
+            "requestNotifications" -> requestNotifications(result)
+            "requestBattery" -> {
+                requestBattery()
+                result.success(null)
             }
+            else -> result.notImplemented()
+        }
     }
 
     override fun onDestroy() {
-        // The Dart timer dies with the activity, so the service goes too.
-        if (isFinishing) stopService(Intent(this, TimerService::class.java))
+        if (PomodiceEngine.activity === this) PomodiceEngine.activity = null
         super.onDestroy()
     }
 
@@ -186,7 +144,7 @@ class MainActivity : FlutterActivity() {
     }
 
     /** Android 13+: the running-timer notification needs permission (asked once). */
-    private fun askForNotifications() {
+    fun askForNotifications() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
         val prefs = getSharedPreferences("pomodice_native", MODE_PRIVATE)
@@ -197,26 +155,5 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val REQUEST_NOTIFICATIONS = 1
-    }
-
-    private fun vibrator(): Vibrator? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            getSystemService(VibratorManager::class.java)?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(VIBRATOR_SERVICE) as? Vibrator
-        }
-
-    /** Plays [pattern] (off/on milliseconds), marked as an alarm vibration. */
-    private fun vibrate(pattern: LongArray) {
-        val v = vibrator() ?: return
-        if (!v.hasVibrator()) return
-        val effect = VibrationEffect.createWaveform(pattern, -1)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
-        } else {
-            @Suppress("DEPRECATION")
-            v.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
-        }
     }
 }

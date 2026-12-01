@@ -1,7 +1,6 @@
 // The running timer: big countdown in a ring, what was rolled, what's
 // next, and Stop / Pause / Skip at the bottom.
 
-import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -14,9 +13,9 @@ import '../app/theme/house_theme.dart';
 import '../engine/timer_run.dart';
 import '../models/dice.dart';
 import '../models/preset.dart';
+import '../engine/run_controller.dart';
 import '../util/format.dart';
 import 'home_screen.dart' show PinButton, phaseIcon;
-import '../platform/alerts.dart';
 import '../platform/window.dart';
 import 'layout.dart';
 
@@ -25,163 +24,107 @@ class TimerScreen extends StatefulWidget {
 
   final Preset preset;
 
+  /// Id of the timer on screen now, if any (the home-screen widget doesn't
+  /// restart a timer that is already running).
+  static String? runningPresetId;
+
   @override
   State<TimerScreen> createState() => _TimerScreenState();
 }
 
 class _TimerScreenState extends State<TimerScreen>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   /// Bumped every frame while running, so the ring repaints smoothly
   /// without rebuilding the whole screen.
   final _frame = ValueNotifier<int>(0);
   late final Ticker _frames = createTicker((_) {
     if (!_run.paused && !_run.finished) _frame.value++;
   });
+
+  late final RunController _controller = AppScope.of(context).runs;
+
+  /// The run this screen shows. When it is stopped or replaced elsewhere
+  /// (the widget, Recents), the screen closes.
   late TimerRun _run;
-  Timer? _ticker;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _restart();
-  }
-
-  void _restart() {
-    _run = TimerRun(widget.preset)..start();
-    _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) => _tick());
-    if (!_frames.isActive) _frames.start();
-    // With "Start of phase", the first phase gets its sound too.
-    // After the first frame: settings come from the widget tree.
+    TimerScreen.runningPresetId = widget.preset.id;
+    // After the first frame: the controller comes from the widget tree.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _alert(starting: true);
-      _syncBackground();
+      if (mounted) _frames.start();
     });
   }
 
-  /// Keeps the background service's notification in step with the run
-  /// (phase name and a live countdown), or stops it when the run is over.
-  /// The service is what keeps the timer going with the app in the
-  /// background or the screen off.
-  ///
-  /// [newPhase] marks a phase change, which pops up a notification in
-  /// "New phase" mode while the app isn't on screen.
-  void _syncBackground({bool newPhase = false}) {
-    if (_run.finished) {
-      stopRunning();
-      return;
-    }
-    final c = _run.current;
-    if (c == null) return;
-    _lastSync = DateTime.now();
-    final settings = AppScope.of(context).settings;
-    final mode = settings.notifications;
-    // No pop-ups while the app is in front, or pinned on top (the timer
-    // is already in view then).
-    final quiet = _visible || (isDesktop && settings.alwaysOnTop);
-    final name = _phaseTitle(_run);
-    final count = 'Phase ${c.index + 1} of ${widget.preset.phases.length}';
-    final round = widget.preset.loop ? ' · round ${_run.round}' : '';
-    showRunning(
-      mode: mode.name,
-      title: widget.preset.name,
-      text: _run.paused ? '$name · paused' : '$name · $count$round',
-      endsAt: _run.endsAt,
-      progress: mode == NotificationMode.progress ? _run.progress : null,
-      newPhase: newPhase && !quiet,
-      appVisible: quiet,
-      endsText: switch (_run.endsAt) {
-        _ when _run.paused => 'paused',
-        final e? =>
-          'ends ${e.hour}:${e.minute.toString().padLeft(2, '0')}:${e.second.toString().padLeft(2, '0')}',
-        null => '',
-      },
-      phaseTitle: name,
-      phaseText: '$count$round · ${widget.preset.name}',
-    );
-  }
-
-  /// When the notification was last updated, to move its progress bar
-  /// every few seconds.
-  DateTime _lastSync = DateTime.now();
-
-  /// Whether the app is on screen (no phase pop-ups then).
-  bool _visible = true;
+  bool _attached = false;
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _visible = state == AppLifecycleState.resumed;
-    if (state == AppLifecycleState.resumed) _tick(quiet: true);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_attached) return;
+    _attached = true;
+    // Shows the timer already running for this preset (started from the
+    // widget), else starts it.
+    final current = _controller.run;
+    if (current == null ||
+        current.preset.id != widget.preset.id ||
+        current.finished) {
+      _controller.start(widget.preset);
+    }
+    _run = _controller.run!;
+    _controller.addListener(_changed);
   }
 
-  void _tick({bool quiet = false}) {
-    final done = _run.tick();
-    if (done > 0) {
-      if (!quiet) _alert();
-      _syncBackground(newPhase: true);
-    } else if (!_run.paused &&
-        !_run.finished &&
-        DateTime.now().difference(_lastSync) > const Duration(seconds: 5) &&
-        AppScope.of(context).settings.notifications ==
-            NotificationMode.progress) {
-      _syncBackground(); // move the progress bar
+  void _changed() {
+    if (!mounted) return;
+    final current = _controller.run;
+    if (current == null || current.preset.id != widget.preset.id) {
+      _close();
+      return;
     }
-    if (_run.finished) _stopTicking();
-    if (mounted) setState(() {});
+    _run = current; // "Run again" makes a new run
+    if (_run.finished) _stopFrames();
+    if (!_run.finished && !_frames.isActive) _frames.start();
+    setState(() {});
   }
 
-  /// Sound and vibration for a phase change, each at the moment chosen in
-  /// Settings. The sound belongs to the phase that just ended, or to the
-  /// one that just started; with "Phase start", the end of a run-once timer
-  /// plays the default sound. [starting] is the very start of a run, which
-  /// only alerts for "Phase start".
-  Future<void> _alert({bool starting = false}) async {
-    final s = AppScope.of(context).settings;
-    bool fires(AlertTiming t) =>
-        t != AlertTiming.off && (!starting || t == AlertTiming.start);
-    // The phase whose own choice applies: the one starting, or the one
-    // that just ended. None at the end of a run in start mode → default.
-    Phase? phaseFor(AlertTiming t) {
-      final i = t == AlertTiming.start
-          ? (_run.finished ? null : _run.current?.index)
-          : _run.lastEndedIndex;
-      return i == null ? null : widget.preset.phases[i];
+  /// Leaves this screen once, if it is still the one on top of its route.
+  bool _closing = false;
+  void _close() {
+    if (_closing) return;
+    _closing = true;
+    if (TimerScreen.runningPresetId == widget.preset.id) {
+      TimerScreen.runningPresetId = null;
     }
-
-    if (fires(s.vibrateTiming)) {
-      vibrate(s.vibrationFor(phaseFor(s.vibrateTiming)?.vibration));
-    }
-    if (fires(s.soundTiming)) {
-      await playSound(s.soundFor(phaseFor(s.soundTiming)?.sound));
+    final route = ModalRoute.of(context);
+    if (route != null && route.isActive) {
+      Navigator.of(context).removeRoute(route);
     }
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _ticker?.cancel();
+    _controller.removeListener(_changed);
+    if (TimerScreen.runningPresetId == widget.preset.id) {
+      TimerScreen.runningPresetId = null;
+    }
+    // Leaving the screen stops its timer, unless something else replaced it.
+    if (identical(_controller.run?.preset, widget.preset) ||
+        _controller.run?.preset.id == widget.preset.id) {
+      _controller.removeListener(_changed);
+      _controller.stop();
+    }
     _frames.dispose();
     _frame.dispose();
-    stopRunning();
     super.dispose();
   }
 
-  void _togglePause() {
-    setState(() => _run.paused ? _run.resume() : _run.pause());
-    _syncBackground();
-  }
+  void _restart() => _controller.restart();
+  void _togglePause() => _controller.togglePause();
+  void _skip() => _controller.skip();
 
-  void _skip() {
-    setState(_run.skip);
-    _alert(); // the skipped phase's sound, as if it had ended
-    if (_run.finished) _stopTicking();
-    _syncBackground();
-  }
-
-  void _stopTicking() {
-    _ticker?.cancel();
+  void _stopFrames() {
     _frames.stop();
     _frame.value++;
   }
@@ -203,7 +146,7 @@ class _TimerScreenState extends State<TimerScreen>
       onStop: () => Navigator.pop(context),
       onPause: _togglePause,
       onSkip: _skip,
-      onAgain: () => setState(_restart),
+      onAgain: _restart,
     );
 
     // Keyboard: Space pauses or resumes, → skips, Enter runs again when
@@ -217,7 +160,7 @@ class _TimerScreenState extends State<TimerScreen>
           if (!_run.finished) _skip();
         },
         const SingleActivator(LogicalKeyboardKey.enter): () {
-          if (_run.finished) setState(_restart);
+          if (_run.finished) _restart();
         },
       },
       child: Focus(
@@ -264,7 +207,7 @@ class _TimerScreenState extends State<TimerScreen>
             waitDuration: const Duration(seconds: 1),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: _run.finished ? () => setState(_restart) : _togglePause,
+              onTap: _run.finished ? _restart : _togglePause,
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: minimal
@@ -367,7 +310,7 @@ class _Minimal extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            _phaseTitle(run),
+            phaseTitle(run),
             style: theme.textTheme.displaySmall,
             textAlign: TextAlign.center,
           ),
@@ -470,17 +413,6 @@ class _PausedLabel extends StatelessWidget {
   }
 }
 
-/// "Focus", or "Random phase" when unnamed, or "Done".
-String _phaseTitle(TimerRun run) {
-  if (run.finished) return 'Done';
-  final c = run.current;
-  if (c == null) return '';
-  final phase = run.preset.phases[c.index];
-  return phase.label.isNotEmpty
-      ? phase.label
-      : '${phaseKindLabel(phase.kind)} phase';
-}
-
 /// Progress ring with the countdown in the middle.
 class _Ring extends StatelessWidget {
   const _Ring({required this.run, required this.color, required this.repaint});
@@ -494,7 +426,7 @@ class _Ring extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final c = run.current;
-    final title = _phaseTitle(run);
+    final title = phaseTitle(run);
     return LayoutBuilder(
       builder: (context, box) {
         final d = min(box.maxWidth, box.maxHeight);
@@ -665,22 +597,7 @@ class _Info extends StatelessWidget {
     final color = Color(preset.color);
     final ranges = presetRanges(preset).phases;
 
-    final upcoming = <int>[];
-    if (c != null && !run.finished) {
-      var i = c.index;
-      for (
-        var n = 0;
-        n < min(3, preset.phases.length - (preset.loop ? 0 : 0));
-        n++
-      ) {
-        i++;
-        if (i >= preset.phases.length) {
-          if (!preset.loop) break;
-          i = 0;
-        }
-        upcoming.add(i);
-      }
-    }
+    final upcoming = upcomingPhases(run);
 
     return ListView(
       children: [

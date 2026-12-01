@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2 columns x 1 row at the least (about square on a phone); resizable
+     both ways. The launcher takes the most cells any orientation needs and
+     adds its own padding, so the minimum height has to fit a landscape row
+     too: 64 dp already meant 2 portrait rows. The layout depends on the
+     size (StartWidget.kt). Redrawn by the app, never polled. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.brucewayne.pomodice.StartWidgetConfigure"
+    android:description="@string/start_widget_description"
+    android:initialLayout="@layout/start_widget_narrow"
+    android:minWidth="140dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="140dp"
+    android:minResizeHeight="40dp"
+    android:previewLayout="@layout/start_widget_narrow"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />

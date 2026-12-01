@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_widget_label">Start a timer</string>
+    <string name="start_widget_description">Starts, pauses and stops the timer you choose, right from the home screen</string>
+    <string name="start_widget_preview_name">Focus</string>
+    <string name="start_widget_brand">Pomodice</string>
+    <string name="start_widget_start">Start</string>
+    <string name="start_widget_next">Up next</string>
+    <string name="start_widget_missing">Choose a timer</string>
+    <string name="start_widget_choose">Which timer?</string>
+    <string name="start_widget_none">No timers yet. Open Pomodice to create one.</string>
+</resources>

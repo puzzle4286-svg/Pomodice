@@ -59,8 +59,9 @@ class TimerService : Service() {
         return START_NOT_STICKY
     }
 
-    /** Swiping the app away ends the run, so don't leave a stale notification. */
+    /** Swiping the app away from Recents stops the timer, as before. */
     override fun onTaskRemoved(rootIntent: Intent?) {
+        PomodiceEngine.command(this, mapOf("action" to "stop"))
         stopSelf()
     }
 
