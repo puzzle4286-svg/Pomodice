@@ -8,6 +8,13 @@ set(BINARY_NAME "pomodice")
 # The unique GTK application identifier for this application. See:
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
 set(APPLICATION_ID "com.brucewayne.pomodice")
+set(APPLICATION_NAME "Pomodice")
+# POMODICE_DEV=1 flutter build linux: "Pomodice Dev", with its own data, so
+# testing never touches the installed app (tool/install_linux_dev.sh).
+if(DEFINED ENV{POMODICE_DEV})
+  set(APPLICATION_ID "com.brucewayne.pomodice.dev")
+  set(APPLICATION_NAME "Pomodice Dev")
+endif()
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.

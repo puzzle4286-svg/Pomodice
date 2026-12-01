@@ -32,6 +32,9 @@ an apps-menu entry and icon. When a new release is out, Pomodice offers
 with the APKs); `.github/workflows/linux-release.yml` then builds and
 attaches the Linux files. Build them locally with `tool/package_linux.sh`.
 
+**Testing on the desktop:** `tool/install_linux_dev.sh` installs the current
+code as "Pomodice Dev" next to the real app, with its own data.
+
 ## Run
 
 ```bash

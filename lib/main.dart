@@ -22,6 +22,9 @@ Future<void> main() async {
   final store = PresetStore(prefs);
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     syncAppIconWithStyle(settings, () => settings.style.name);
+  } else if (LinuxAppIconService.find() case final linux?) {
+    appIconService = linux;
+    syncAppIconWithStyle(settings, () => settings.style.name);
   }
   final runs = RunController(settings);
   runApp(PomodiceApp(settings: settings, store: store, runs: runs));

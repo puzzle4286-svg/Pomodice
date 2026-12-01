@@ -281,6 +281,17 @@ class SettingsScreen extends StatelessWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (isMobilePlatform)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Notifications are still under development and may not '
+                    'always show up as expected.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
               const SizedBox(height: 24),
               const BackupSection(),
               if (isMobilePlatform) ...[

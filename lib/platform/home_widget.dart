@@ -29,6 +29,7 @@ void setUpHomeWidget(PresetStore store, RunController runs) {
     lastTheme = json;
     _send('setTheme', json);
   }
+
   String? lastRun;
   runs.onState = (run) {
     final json = run == null ? null : runJson(run);
@@ -112,7 +113,9 @@ String runJson(TimerRun run) {
     'count': 'Phase ${c.index + 1} of ${run.preset.phases.length}',
     'round': run.preset.loop ? 'Round ${run.round}' : '',
     'detail': c.detail,
-    'next': [for (final i in upcomingPhases(run)) phaseName(run.preset.phases[i])],
+    'next': [
+      for (final i in upcomingPhases(run)) phaseName(run.preset.phases[i]),
+    ],
     'paused': run.paused,
     'endsAt': run.endsAt?.millisecondsSinceEpoch ?? 0,
     'remaining': run.paused ? run.remaining.inMilliseconds : 0,

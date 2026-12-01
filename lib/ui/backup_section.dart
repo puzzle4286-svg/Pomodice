@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app/app.dart';
 import '../app/theme/house_theme.dart';
 import '../data/backup.dart';
+import 'layout.dart';
 
 class BackupSection extends StatefulWidget {
   const BackupSection({super.key});
@@ -147,6 +148,17 @@ class _BackupSectionState extends State<BackupSection> {
           subtitle: const Text('Replaces all current timers and settings'),
           onTap: _restore,
         ),
+        if (!isMobilePlatform)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'There is no sync between devices yet. To move your timers, '
+              'back up here and restore the file on the other device.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
       ],
     );
   }

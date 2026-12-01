@@ -145,3 +145,12 @@
   installed `install.sh` and restarts (asks first while a timer runs).
   Builds not installed this way (no `VERSION` file) never check.
 - CI attaches the Linux build when a release is published; x64 only.
+- `tool/install_linux_dev.sh` installs the current code as "Pomodice Dev"
+  (`com.brucewayne.pomodice.dev`, set by `POMODICE_DEV=1` at build time)
+  with its own folder, menu entry and data; it never offers updates.
+- Settings notes: on phones, notifications are still under development;
+  on desktop, there is no sync between devices yet (use Back up/Restore).
+- The Linux menu icon follows Style in installed builds: the app points
+  the menu entry's `Icon=` at the chosen PNG's full path in its install
+  folder. Overwriting one themed icon didn't refresh in GNOME, and icon
+  names added after GNOME started showed a cog.

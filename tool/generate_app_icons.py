@@ -8,7 +8,7 @@ Writes, relative to the project root:
   layer (Android 13 themed icons) and background colours.
 - PNG fallbacks for Android 7 (mipmap-*dpi).
 - The Windows icon (windows/runner/resources/app_icon.ico, Flat).
-- The Linux icon (linux/packaging/pomodice.png, Flat, 512 px).
+- The Linux icons (linux/packaging/pomodice{,_neon,_grayscale}.png, 512 px).
 
 Run after changing the design:  python3 tool/generate_app_icons.py
 Needs Pillow.
@@ -288,7 +288,8 @@ def main():
         sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
     )
     (ROOT / "linux/packaging").mkdir(exist_ok=True)
-    render("flat", 512).save(ROOT / "linux/packaging/pomodice.png")
+    for variant, (_, suffix, _, _) in VARIANTS.items():
+        render(variant, 512).save(ROOT / f"linux/packaging/pomodice{suffix}.png")
 
 
 if __name__ == "__main__":

@@ -31,6 +31,8 @@ static gchar* window_state_path() {
 // The app was called Randoro before. On first start under the new name,
 // copy the old data (timers, settings, window size) across.
 static void migrate_old_data() {
+  // Dev builds start with data of their own.
+  if (strcmp(APPLICATION_ID, "com.brucewayne.pomodice") != 0) return;
   g_autofree gchar* dir =
       g_build_filename(g_get_user_data_dir(), APPLICATION_ID, nullptr);
   g_autofree gchar* old_dir = g_build_filename(
@@ -161,11 +163,11 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "Pomodice");
+    gtk_header_bar_set_title(header_bar, APPLICATION_NAME);
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "Pomodice");
+    gtk_window_set_title(window, APPLICATION_NAME);
   }
 
   if (use_header_bar) {
