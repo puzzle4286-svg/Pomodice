@@ -25,8 +25,9 @@ String phaseTitle(TimerRun run) {
 }
 
 /// A phase's label, or "Random phase" when it has none.
-String phaseName(Phase phase) =>
-    phase.label.isNotEmpty ? phase.label : '${phaseKindLabel(phase.kind)} phase';
+String phaseName(Phase phase) => phase.label.isNotEmpty
+    ? phase.label
+    : '${phaseKindLabel(phase.kind)} phase';
 
 /// The indexes of the (up to [count]) phases after the current one,
 /// wrapping round for a looping timer.
@@ -45,6 +46,24 @@ List<int> upcomingPhases(TimerRun run, {int count = 3}) {
     out.add(i);
   }
   return out;
+}
+
+/// A new phase's notification text: how long it lasts, the counters and
+/// what comes next. "4m 12s · Phase 2 of 3 · Round 2\nNext: Rest".
+String phaseNotice(TimerRun run) {
+  final c = run.current;
+  if (c == null) return '';
+  final n = run.preset.phases.length;
+  final next = upcomingPhases(run, count: 1);
+  final facts = [
+    formatHms(c.seconds),
+    'Phase ${c.index + 1} of $n',
+    if (run.preset.loop) 'Round ${run.round}',
+  ].join(' · ');
+  final after = next.isEmpty
+      ? 'Last phase'
+      : 'Next: ${phaseName(run.preset.phases[next.first])}';
+  return '$facts\n$after';
 }
 
 class RunController extends ChangeNotifier with WidgetsBindingObserver {
@@ -207,7 +226,7 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
         null => '',
       },
       phaseTitle: name,
-      phaseText: '$count$round · ${r.preset.name}',
+      phaseText: phaseNotice(r),
     );
   }
 

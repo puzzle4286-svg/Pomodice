@@ -111,15 +111,20 @@ object PomodiceEngine {
                 "startRun" -> {
                     timerRunning = true
                     activity?.askForNotifications()
+                    if (call.argument<String>("mode") == "phase" && call.argument<Boolean>("newPhase") == true) {
+                        TimerService.showPhase(
+                            app,
+                            call.argument<String>("title") ?: "Pomodice",
+                            call.argument<String>("phaseTitle") ?: "",
+                            call.argument<String>("phaseText") ?: "",
+                        )
+                    }
                     val intent = Intent(app, TimerService::class.java).apply {
                         putExtra(TimerService.EXTRA_TITLE, call.argument<String>("title"))
                         putExtra(TimerService.EXTRA_TEXT, call.argument<String>("text"))
                         putExtra(TimerService.EXTRA_ENDS_AT, call.argument<Number>("endsAt")?.toLong() ?: 0L)
                         putExtra(TimerService.EXTRA_MODE, call.argument<String>("mode"))
                         putExtra(TimerService.EXTRA_PROGRESS, call.argument<Number>("progress")?.toInt() ?: -1)
-                        putExtra(TimerService.EXTRA_NEW_PHASE, call.argument<Boolean>("newPhase") ?: false)
-                        putExtra(TimerService.EXTRA_PHASE_TITLE, call.argument<String>("phaseTitle"))
-                        putExtra(TimerService.EXTRA_PHASE_TEXT, call.argument<String>("phaseText"))
                     }
                     try {
                         app.startForegroundService(intent)
@@ -131,6 +136,7 @@ object PomodiceEngine {
                 }
                 "stopRun" -> {
                     timerRunning = false
+                    TimerService.clearPhases(app)
                     app.stopService(Intent(app, TimerService::class.java))
                     result.success(null)
                 }

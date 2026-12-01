@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pomodice/engine/run_controller.dart';
 import 'package:pomodice/engine/timer_run.dart';
 import 'package:pomodice/models/dice.dart';
 import 'package:pomodice/models/preset.dart';
@@ -183,5 +184,32 @@ void main() {
     expect(formatHms(7230), '2h 30s');
     expect(formatRange(6, 585), '6s – 9m 45s');
     expect(formatRange(7200, 7200), '2h – 2h');
+  });
+
+  test('new-phase notice: duration, counters and the next phase', () {
+    const loop = Preset(
+      id: 'p',
+      name: 'p',
+      loop: true,
+      phases: [
+        FixedPhase(label: 'Focus', seconds: 252),
+        FixedPhase(label: 'Rest', seconds: 60),
+      ],
+    );
+    final run = TimerRun(loop)..start();
+    expect(phaseNotice(run), '4m 12s · Phase 1 of 2 · Round 1\nNext: Rest');
+    run.skip();
+    expect(phaseNotice(run), '1m · Phase 2 of 2 · Round 1\nNext: Focus');
+
+    const once = Preset(
+      id: 'q',
+      name: 'q',
+      loop: false,
+      phases: [FixedPhase(seconds: 30)],
+    );
+    expect(
+      phaseNotice(TimerRun(once)..start()),
+      '30s · Phase 1 of 1\nLast phase',
+    );
   });
 }
