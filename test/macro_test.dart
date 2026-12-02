@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pomodice/app/settings.dart';
@@ -51,7 +54,7 @@ void main() {
   }) => Preset(
     id: 'p',
     name: 'Work',
-    phases: [
+    steps: [
       FixedPhase(
         label: 'Focus',
         startMacros: [if (a.isNotEmpty) a],
@@ -153,7 +156,7 @@ void main() {
       Preset(
         id: 'p',
         name: 'Curbox Pomodoro',
-        phases: [
+        steps: [
           FixedPhase(label: 'Active', startMacros: [focus.id], seconds: 1500),
           const FixedPhase(label: 'Passive', seconds: 300),
         ],
@@ -333,4 +336,40 @@ void main() {
     expect(calls.single['enable'], isFalse);
     c.dispose();
   });
+
+  test(
+    'on a computer, command macros run and phone macros are skipped',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final dir = await Directory.systemTemp.createTemp('pomodice');
+      addTearDown(() => dir.delete(recursive: true));
+      final out = File('${dir.path}/log');
+      final s = await settings();
+      s.addMacro(
+        Macro(
+          id: 'cmd',
+          kind: MacroKind.command,
+          command:
+              'echo "\$POMODICE_EVENT \$POMODICE_PHASE \$POMODICE_NEXT" >> ${out.path}',
+        ),
+      );
+      s.addMacro(const Macro(id: 'phone', macroName: 'phone'));
+      final c = RunController(s)..start(work('cmd', 'phone', endA: ['cmd']));
+      c.skip(); // Focus ends (cmd), Rest starts (phone: skipped here).
+      for (var i = 0; i < 50 && s.macroLog.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(sent, isEmpty);
+      // They run side by side, so either may finish first.
+      expect(
+        out.readAsLinesSync(),
+        unorderedEquals(['start Focus Rest', 'end Focus Rest']),
+      );
+      expect(s.macroLog.map((e) => e.answer), ['Done', 'Done']);
+      expect(s.macroLog.map((e) => e.what), contains('Command at phase start'));
+      c.dispose();
+    },
+    skip: Platform.isWindows,
+  );
 }

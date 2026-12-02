@@ -33,35 +33,44 @@ String phaseName(Phase phase) => phase.label.isNotEmpty
     : '${phaseKindLabel(phase.kind)} phase';
 
 /// The indexes of the (up to [count]) phases after the current one,
-/// wrapping round for a looping timer.
-List<int> upcomingPhases(TimerRun run, {int count = 3}) {
-  final c = run.current;
-  if (c == null || run.finished) return const [];
-  final n = run.preset.phases.length;
-  final out = <int>[];
-  var i = c.index;
-  while (out.length < count) {
-    i++;
-    if (i >= n) {
-      if (!run.preset.loop) break;
-      i = 0;
-    }
-    out.add(i);
-  }
-  return out;
+/// wrapping round for a repeating timer or group.
+List<int> upcomingPhases(TimerRun run, {int count = 3}) => run.upcoming(count);
+
+/// The group the phase is in (the innermost one), or null at the
+/// timer's top level.
+String? groupText(TimerRun run) {
+  final levels = run.position.levels;
+  return levels.length > 1 ? levels.last.label : null;
 }
+
+/// "Phase 2 of 3": where the phase is in its group, or in the timer at
+/// the top level. A group inside counts as one.
+String phaseCountText(TimerRun run) =>
+    'Phase ${run.position.phaseNumber} of ${run.position.phaseTotal}';
+
+/// The current group's round, or the timer's at the top level: "Round 2
+/// of 4", "Round 3" when endless. Null when it runs once.
+String? roundText(TimerRun run) => switch (run.position.rounds) {
+  1 => null,
+  0 => 'Round ${run.position.round}',
+  final n => 'Round ${run.position.round} of $n',
+};
+
+/// The phase with its group: "Pomodoro · Action", or just "Action".
+String phaseWithGroup(TimerRun run) =>
+    [?groupText(run), phaseTitle(run)].join(' · ');
 
 /// A new phase's notification text: how long it lasts, the counters and
 /// what comes next. "4m 12s · Phase 2 of 3 · Round 2\nNext: Rest".
 String phaseNotice(TimerRun run) {
   final c = run.current;
   if (c == null) return '';
-  final n = run.preset.phases.length;
   final next = upcomingPhases(run, count: 1);
   final facts = [
     formatHms(c.seconds),
-    'Phase ${c.index + 1} of $n',
-    if (run.preset.loop) 'Round ${run.round}',
+    ?groupText(run),
+    phaseCountText(run),
+    ?roundText(run),
   ].join(' · ');
   final after = next.isEmpty
       ? 'Last phase'
@@ -210,9 +219,10 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// The macros with these ids that still exist.
+  /// The macros with these ids that still exist and run on this device.
   List<Macro> _macrosOf(List<String> ids) => [
-    for (final id in ids) ?settings.macroById(id),
+    for (final id in ids)
+      if (settings.macroById(id) case final m? when macroKindRuns(m.kind)) m,
   ];
 
   /// Fires the macros of a phase change: those of the phase that [ended]
@@ -237,7 +247,7 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
             : _stopCurbox(m, phase);
       }
       for (final m in _macrosOf(phases[ended].endMacros)) {
-        if (m.kind == MacroKind.broadcast) {
+        if (m.kind != MacroKind.curbox) {
           _fire(
             MacroEvent(
               macro: m,
@@ -259,7 +269,7 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
     if (started && c != null && !r.finished) {
       final phase = nameAt(c.index);
       for (final m in _macrosOf(phases[c.index].startMacros)) {
-        if (m.kind == MacroKind.broadcast) {
+        if (m.kind != MacroKind.curbox) {
           _fire(
             MacroEvent(
               macro: m,
@@ -297,13 +307,15 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
   void _fire(MacroEvent e) {
     final macro = e.macro;
     final timer = e.timer;
-    fireMacro(e).then((sent) {
+    fireMacro(e).then((answer) {
       settings.logMacro(
         MacroLogEntry(
           at: DateTime.now(),
           macro: macro.displayName,
-          what: 'Broadcast "${macro.macroName}" at phase ${e.event}',
-          answer: sent ? 'Sent' : 'Not sent',
+          what: macro.kind == MacroKind.command
+              ? 'Command at phase ${e.event}'
+              : 'Broadcast "${macro.macroName}" at phase ${e.event}',
+          answer: answer,
           phase: e.phase,
           timer: timer,
         ),
@@ -413,9 +425,12 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
     // No pop-ups while the app is in front, or pinned on top (the timer
     // is already in view then).
     final quiet = _visible || (isDesktop && settings.alwaysOnTop);
-    final name = phaseTitle(r);
-    final count = 'Phase ${c.index + 1} of ${r.preset.phases.length}';
-    final round = r.preset.loop ? ' · round ${r.round}' : '';
+    final name = phaseWithGroup(r);
+    final count = phaseCountText(r);
+    final round = switch (roundText(r)) {
+      final t? => ' · $t',
+      null => '',
+    };
     showRunning(
       mode: mode.name,
       title: r.preset.name,

@@ -47,42 +47,48 @@ class MacrosScreen extends StatelessWidget {
             label: const Text('Add macro'),
           ),
           body: SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: contentMaxWidth),
-                child: ListView(
-                  // Room under the last row for the Add button.
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                      child: Text(
-                        macros.isEmpty
-                            ? 'No macros yet. Macros can fire once at the '
-                                  'start or end of a phase.'
-                            : 'Macros can fire once at the start or end of a '
-                                  'phase.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+            child: macros.isEmpty
+                ? _emptyNote(
+                    context,
+                    'No macros yet. Macros can fire once at the start or end '
+                    'of a phase.',
+                  )
+                : Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: contentMaxWidth,
+                      ),
+                      child: ListView(
+                        // Room under the last row for the Add button.
+                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                            child: Text(
+                              'Macros can fire once at the start or end of a phase.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          for (final m in macros)
+                            ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              leading: Icon(macroIcon(m)),
+                              title: Text(m.displayName),
+                              subtitle: Text(
+                                [m.summary, ?macroElsewhere(m)].join(' · '),
+                              ),
+                              trailing: const Icon(Icons.edit_outlined),
+                              onTap: () => editMacro(context, m),
+                            ),
+                        ],
                       ),
                     ),
-                    for (final m in macros)
-                      ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                        ),
-                        leading: Icon(macroIcon(m)),
-                        title: Text(m.displayName),
-                        subtitle: Text(m.summary),
-                        trailing: const Icon(Icons.edit_outlined),
-                        onTap: () => editMacro(context, m),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+                  ),
           ),
         );
       },
@@ -111,6 +117,7 @@ Future<Macro?> editMacro(BuildContext context, Macro? macro) async {
 IconData macroKindIcon(MacroKind k) => switch (k) {
   MacroKind.broadcast => Icons.bolt_outlined,
   MacroKind.curbox => Icons.shield_outlined,
+  MacroKind.command => Icons.terminal,
 };
 
 IconData curboxActionIcon(CurboxAction a) => switch (a) {
@@ -135,7 +142,15 @@ String _kindDescription(MacroKind k) => switch (k) {
     'MacroDroid, Tasker, Easer or any app that reacts to a broadcast',
   MacroKind.curbox =>
     'Focus sessions, blockers, grayscale and more, through Curbox\'s API',
+  MacroKind.command => 'Runs a shell command on this computer',
 };
+
+/// "phone only" or "computer only" for a macro that doesn't run here.
+String? macroElsewhere(Macro m) => macroKindRuns(m.kind)
+    ? null
+    : m.kind == MacroKind.command
+    ? 'computer only'
+    : 'phone only';
 
 /// The whole macro on one page: its type, then that type's settings and
 /// a label. Adding starts with only the type menu; editing opens with
@@ -153,6 +168,9 @@ class _MacroEditorState extends State<_MacroEditor> {
   late final _label = TextEditingController(text: widget.initial?.name ?? '');
   late final _macroName = TextEditingController(
     text: widget.initial?.macroName ?? '',
+  );
+  late final _command = TextEditingController(
+    text: widget.initial?.command ?? '',
   );
 
   /// Null until chosen.
@@ -183,6 +201,7 @@ class _MacroEditorState extends State<_MacroEditor> {
   void dispose() {
     _label.dispose();
     _macroName.dispose();
+    _command.dispose();
     super.dispose();
   }
 
@@ -250,7 +269,8 @@ class _MacroEditorState extends State<_MacroEditor> {
       id: widget.initial?.id ?? Macro.newId(),
       name: _label.text.trim(),
       kind: _kind ?? MacroKind.broadcast,
-      macroName: curbox ? '' : _macroName.text.trim(),
+      macroName: _kind == MacroKind.broadcast ? _macroName.text.trim() : '',
+      command: _kind == MacroKind.command ? _command.text.trim() : '',
       curboxAction: a,
       curboxGroup: curbox && a.needsTarget ? _group : '',
       curboxGroupName: curbox && a.needsTarget ? _groupName : '',
@@ -263,6 +283,7 @@ class _MacroEditorState extends State<_MacroEditor> {
     MacroKind.broadcast => _macroName.text.trim().isNotEmpty,
     MacroKind.curbox =>
       _action != null && (!_action!.needsTarget || _group.isNotEmpty),
+    MacroKind.command => _command.text.trim().isNotEmpty,
   };
 
   void _save() {
@@ -283,7 +304,20 @@ class _MacroEditorState extends State<_MacroEditor> {
       ),
     );
     String? answer;
-    if (m.kind == MacroKind.broadcast) {
+    if (m.kind == MacroKind.command) {
+      answer = await fireMacro(
+        MacroEvent(
+          macro: m,
+          event: 'start',
+          phase: 'Test',
+          timer: 'Pomodice',
+          next: 'Break',
+          phaseNumber: 1,
+          seconds: 60,
+        ),
+      );
+      log('Command', answer);
+    } else if (m.kind == MacroKind.broadcast) {
       final sent = await fireMacro(
         MacroEvent(
           macro: m,
@@ -295,7 +329,7 @@ class _MacroEditorState extends State<_MacroEditor> {
           seconds: 60,
         ),
       );
-      log('Broadcast "${m.macroName}"', sent ? 'Sent' : 'Not sent');
+      log('Broadcast "${m.macroName}"', sent);
     } else if (m.curboxAction == CurboxAction.focus) {
       answer = await startCurboxFocus(
         m.curboxGroup,
@@ -369,7 +403,12 @@ class _MacroEditorState extends State<_MacroEditor> {
     final curbox = kind == MacroKind.curbox;
     // Everything but the menus waits until the macro's type (and, for
     // Curbox, its action) is chosen.
-    final ready = kind == MacroKind.broadcast || (curbox && action != null);
+    final ready =
+        kind == MacroKind.broadcast ||
+        kind == MacroKind.command ||
+        (curbox && action != null);
+    // Tests only where this kind of macro runs.
+    final runs = kind != null && macroKindRuns(kind);
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.initial == null ? 'Add macro' : 'Edit macro'),
@@ -399,17 +438,38 @@ class _MacroEditorState extends State<_MacroEditor> {
                   initialSelection: kind,
                   leadingIcon: kind == null ? null : Icon(macroKindIcon(kind)),
                   dropdownMenuEntries: [
+                    // What runs here, and the macro's own type if not.
                     for (final k in MacroKind.values)
-                      _entry(
-                        k,
-                        k.label,
-                        _kindDescription(k),
-                        macroKindIcon(k),
-                        muted,
-                      ),
+                      if (macroKindRuns(k) || k == widget.initial?.kind)
+                        _entry(
+                          k,
+                          k.label,
+                          _kindDescription(k),
+                          macroKindIcon(k),
+                          muted,
+                        ),
                   ],
                   onSelected: _chooseKind,
                 ),
+                if (kind == MacroKind.command) ...[
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _command,
+                    minLines: 1,
+                    maxLines: 4,
+                    style: const TextStyle(fontFamily: 'monospace'),
+                    decoration: const InputDecoration(
+                      labelText: 'Command',
+                      hintText: 'e.g. notify-send "\$POMODICE_PHASE"',
+                      helperText:
+                          'Runs with sh. About Macros lists the variables '
+                          'it gets.',
+                      helperMaxLines: 2,
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
                 if (kind == MacroKind.broadcast) ...[
                   const SizedBox(height: 16),
                   TextField(
@@ -479,7 +539,7 @@ class _MacroEditorState extends State<_MacroEditor> {
                   ],
                 ],
                 // Test on the left, Delete on the right.
-                if ((ready && macrosSupported) || widget.initial != null) ...[
+                if ((ready && runs) || widget.initial != null) ...[
                   const SizedBox(height: 16),
                   // Side by side; the delete button drops below when
                   // there isn't room.
@@ -487,10 +547,11 @@ class _MacroEditorState extends State<_MacroEditor> {
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (ready && macrosSupported)
+                      if (ready && runs)
                         TextButton.icon(
                           icon: const Icon(Icons.play_arrow_outlined),
                           label: Text(switch (action) {
+                            _ when kind == MacroKind.command => 'Run a test',
                             _ when !curbox => 'Send a test',
                             CurboxAction.focus => 'Test: 1 minute of focus',
                             _ => 'Test: switch it for 10 seconds',
@@ -511,13 +572,19 @@ class _MacroEditorState extends State<_MacroEditor> {
                         ),
                     ],
                   ),
-                  if (ready && macrosSupported && _tests > 0)
+                  if (ready && runs && _tests > 0)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Text(
-                        _testResult(curbox, action),
+                        _testResult(kind, action),
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: curbox && _testAnswer != 'OK'
+                          color:
+                              kind != MacroKind.broadcast &&
+                                  !const {
+                                    'OK',
+                                    'Done',
+                                    'Running',
+                                  }.contains(_testAnswer)
                               ? scheme.error
                               : scheme.primary,
                         ),
@@ -543,8 +610,15 @@ class _MacroEditorState extends State<_MacroEditor> {
         'hold back a change that loosens a restriction.';
   }
 
-  String _testResult(bool curbox, CurboxAction? action) {
-    if (!curbox) {
+  String _testResult(MacroKind kind, CurboxAction? action) {
+    if (kind == MacroKind.command) {
+      return switch (_testAnswer ?? '') {
+        'Done' => 'Done: the command finished without errors.',
+        'Running' => 'Still running after 10 seconds; it is left to finish.',
+        final a => a,
+      };
+    }
+    if (kind == MacroKind.broadcast) {
       return 'Sent${_tests > 1 ? ' ($_tests×)' : ''}: the start of a phase '
           'called "Test".';
     }
@@ -717,22 +791,19 @@ class _MacroLogScreen extends StatelessWidget {
             ],
           ),
           body: SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: contentMaxWidth),
-                child: log.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          'No macro calls yet. Each one shows here: what was '
-                          'asked, for which phase, and what came back.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      )
-                    : ListView.builder(
+            child: log.isEmpty
+                ? _emptyNote(
+                    context,
+                    'No macro calls yet. Each one shows here: what was asked, '
+                    'for which phase, and what came back.',
+                  )
+                : Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: contentMaxWidth,
+                      ),
+                      child: ListView.builder(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         itemCount: log.length,
                         itemBuilder: (context, i) {
@@ -766,8 +837,8 @@ class _MacroLogScreen extends StatelessWidget {
                           );
                         },
                       ),
-              ),
-            ),
+                    ),
+                  ),
           ),
         );
       },
@@ -802,7 +873,8 @@ String _logTime(DateTime t) {
 enum _InfoPart {
   general('General'),
   automation('Automation app'),
-  curbox('Curbox');
+  curbox('Curbox'),
+  command('Command (computer)');
 
   const _InfoPart(this.label);
   final String label;
@@ -854,6 +926,7 @@ class _MacroInfoScreenState extends State<_MacroInfoScreen> {
                   _InfoPart.general => _general(context),
                   _InfoPart.automation => _automation(context),
                   _InfoPart.curbox => _curbox(context),
+                  _InfoPart.command => _commandGuide(context),
                 },
               ],
             ),
@@ -889,10 +962,10 @@ Widget _item(BuildContext context, String mark, String text) => Padding(
 
 List<Widget> _general(BuildContext context) => [
   _para(
-    'A macro is an action Pomodice runs when a phase starts or ends: '
-    'turning Curbox focus on, switching grayscale, or triggering an '
-    'automation app such as MacroDroid, which can do almost anything on '
-    'your phone.',
+    'A macro is an action Pomodice runs when a phase starts or ends. On '
+    'the phone: turning Curbox focus on, switching grayscale, or '
+    'triggering an automation app such as MacroDroid, which can do almost '
+    'anything on your phone. On a computer: running a command.',
   ),
   _heading(context, 'Using them'),
   _item(
@@ -950,37 +1023,40 @@ List<Widget> _general(BuildContext context) => [
   _item(
     context,
     '•',
-    'Macros only run on the phone. Automation app macros that tap on the '
-        'screen need it unlocked.',
+    'Automation app and Curbox macros run on the phone, Command macros on '
+        'a computer. A backup carries them all, so each device runs its own '
+        'kind. Automation app macros that tap on the screen need the phone '
+        'unlocked.',
   ),
 ];
 
-List<Widget> _automation(BuildContext context) {
-  final theme = Theme.of(context);
-  Widget code(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Material(
-      color: theme.colorScheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(8),
-      child: ListTile(
-        dense: true,
-        title: SelectableText(
-          text,
-          style: const TextStyle(fontFamily: 'monospace'),
-        ),
-        trailing: IconButton(
-          tooltip: 'Copy',
-          icon: const Icon(Icons.copy),
-          onPressed: () {
-            Clipboard.setData(ClipboardData(text: text));
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text('Copied')));
-          },
-        ),
+/// A line to copy, in a box with a Copy button.
+Widget _code(BuildContext context, String text) => Padding(
+  padding: const EdgeInsets.only(bottom: 8),
+  child: Material(
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+    borderRadius: BorderRadius.circular(8),
+    child: ListTile(
+      dense: true,
+      title: SelectableText(
+        text,
+        style: const TextStyle(fontFamily: 'monospace'),
+      ),
+      trailing: IconButton(
+        tooltip: 'Copy',
+        icon: const Icon(Icons.copy),
+        onPressed: () {
+          Clipboard.setData(ClipboardData(text: text));
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Copied')));
+        },
       ),
     ),
-  );
+  ),
+);
+
+List<Widget> _automation(BuildContext context) {
   return [
     _heading(context, 'Intro'),
     _para(
@@ -993,7 +1069,7 @@ List<Widget> _automation(BuildContext context) {
       'The macro sends an Android broadcast that your automation app listens '
       'for. Every macro uses the same action:',
     ),
-    code(macroAction),
+    _code(context, macroAction),
     _para(
       'Its extras tell your app which macro it is and about the phase. All '
       'are text:',
@@ -1101,6 +1177,61 @@ List<Widget> _curbox(BuildContext context) => [
   ),
 ];
 
+List<Widget> _commandGuide(BuildContext context) => [
+  _heading(context, 'Intro'),
+  _para(
+    'A Command macro runs a shell command on your computer when a phase '
+    'starts or ends: a desktop notification, Do Not Disturb, pausing '
+    'music, or any script of your own. They run on Linux, macOS and '
+    'Windows, not on the phone.',
+  ),
+  _heading(context, 'Usage'),
+  _para(
+    'The command runs with sh (cmd on Windows), as you, without a '
+    'terminal. It gets the phase in these environment variables:',
+  ),
+  _item(context, '•', 'POMODICE_EVENT: start or end'),
+  _item(
+    context,
+    '•',
+    'POMODICE_PHASE and POMODICE_NEXT: this phase\'s name and the next '
+        'one\'s',
+  ),
+  _item(
+    context,
+    '•',
+    'POMODICE_TIMER, POMODICE_ROUND, POMODICE_PHASE_NUMBER, and '
+        'POMODICE_SECONDS (the phase\'s length, at the start)',
+  ),
+  _item(context, '•', 'POMODICE_MACRO: the macro\'s name in Pomodice'),
+  _para(
+    'The log shows Done when it finished, Exit and its first error line '
+    'when it failed, or Running when it was still going after 10 seconds '
+    '(it is left to finish).',
+  ),
+  _heading(context, 'Examples'),
+  _item(context, '•', 'A notification for each new phase:'),
+  _code(context, 'notify-send "\$POMODICE_PHASE" "Next: \$POMODICE_NEXT"'),
+  _item(context, '•', 'GNOME Do Not Disturb on, and off again:'),
+  _code(
+    context,
+    'gsettings set org.gnome.desktop.notifications show-banners false',
+  ),
+  _code(
+    context,
+    'gsettings set org.gnome.desktop.notifications show-banners true',
+  ),
+  _item(context, '•', 'Pause music when a break starts:'),
+  _code(context, 'playerctl pause'),
+  _item(
+    context,
+    '',
+    'Works with Spotify, browsers and most players. playerctl must be '
+        'installed first (sudo apt install playerctl); without it the log '
+        'shows "Exit 127: not found".',
+  ),
+];
+
 /// Lets a phase pick its macros for the start or the end, on their own
 /// page like the sound and vibration pickers. Returns the chosen ids (in
 /// the macros' order), or null when closed without saving.
@@ -1179,36 +1310,40 @@ class _MacroPickerState extends State<_MacroPicker> {
             label: const Text('Add macro'),
           ),
           body: SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: contentMaxWidth),
-                child: ListView(
-                  // Room under the last row for the Add button.
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                      child: Text(
-                        macros.isEmpty
-                            ? 'No macros yet. Add one to trigger an '
-                                  'automation app, or to switch Curbox focus '
-                                  'and blockers.'
-                            : widget.atEnd
-                            ? 'Fired when the phase ends, is skipped or the '
-                                  'timer stops.'
-                            : 'Fired when the phase starts. Curbox macros '
-                                  'last until it ends.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+            child: macros.isEmpty
+                ? _emptyNote(
+                    context,
+                    'No macros yet. Add one to trigger an automation app, or '
+                    'to switch Curbox focus and blockers.',
+                  )
+                : Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: contentMaxWidth,
+                      ),
+                      child: ListView(
+                        // Room under the last row for the Add button.
+                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                            child: Text(
+                              widget.atEnd
+                                  ? 'Fired when the phase ends, is skipped or the '
+                                        'timer stops.'
+                                  : 'Fired when the phase starts. Curbox macros '
+                                        'last until it ends.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          for (final m in macros) _row(context, m),
+                        ],
                       ),
                     ),
-                    for (final m in macros) _row(context, m),
-                  ],
-                ),
-              ),
-            ),
+                  ),
           ),
         );
       },
@@ -1230,7 +1365,9 @@ class _MacroPickerState extends State<_MacroPicker> {
       ),
       title: Text(m.displayName),
       subtitle: Text(
-        allowed ? m.summary : 'Focus sessions can only start with a phase',
+        allowed
+            ? [m.summary, ?macroElsewhere(m)].join(' · ')
+            : 'Focus sessions can only start with a phase',
       ),
       trailing: IconButton(
         tooltip: 'Edit ${m.displayName}',
@@ -1241,4 +1378,24 @@ class _MacroPickerState extends State<_MacroPicker> {
       onTap: () => _toggle(m.id),
     );
   }
+}
+
+/// An empty list's note, centred like the home screen's "No timers yet".
+Widget _emptyNote(BuildContext context, String text) {
+  final theme = Theme.of(context);
+  return Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    ),
+  );
 }

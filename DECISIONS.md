@@ -154,3 +154,45 @@
   the menu entry's `Icon=` at the chosen PNG's full path in its install
   folder. Overwriting one themed icon didn't refresh in GNOME, and icon
   names added after GNOME started showed a cog.
+
+## 2026-12-02 – Groups and round limits
+
+- **Groups:** a timer's list holds phases and groups (`PhaseGroup`); groups
+  hold the same, to any depth. Each group runs its list 0–99 times; 0
+  repeats it forever, and the group editor warns that what follows will
+  never run. Totals then read "Runs forever". The editor stays one flat
+  list per page (a group opens its own page); a group's arrow shows its
+  contents inline, and tapping anything there edits it in place.
+- **Ring text** has a fixed width (the clock at 0:00:00), so its size no
+  longer changes with the phase; the pause icon hangs beside the round
+  line without widening it.
+- **Rounds:** the timer runs forever (Loop) or 1–99 times (`Preset.repeat`,
+  0 = forever). JSON keeps writing `loop` so older versions still load it.
+- **Counters** show only the innermost list: "Phase x of y" (a group
+  counts as one) and "Round a of b", hidden when that list runs once.
+  So a timer that is one group never shows its own round.
+- A run's phase index points into `Preset.phases` (every phase, depth
+  first, once), so sounds, vibrations and macros look phases up as before.
+- Multiply uses the phase that ran before it, across group borders.
+
+## 2026-12-02 – Command macros on computers
+
+- A third macro type, **Command**, runs a shell command on Linux, macOS
+  and Windows (`sh -c`, `cmd /c`), with the phase in `POMODICE_*`
+  environment variables (EVENT, PHASE, NEXT, TIMER, ROUND, PHASE_NUMBER,
+  SECONDS, MACRO). It fires at a phase's start or end like an automation
+  app macro.
+- Each device runs only its own kinds: Automation app and Curbox on
+  Android, Command on computers. Others are kept (backups carry them) and
+  marked "phone only" / "computer only"; the type menu offers only what
+  runs here.
+- The log shows Done, "Exit N: first error line", or Running when a
+  command is still going after 10 s (it is left to finish, never killed).
+
+## Timer view counts the current group (2026-12-03)
+
+The timer shows only where you are now, the same way for one-time, multi-round and endless timers: the group's name above the phase, then "Phase x of y" and "Round a of b" for that group (or for the timer at its top level; a group inside counts as one). Endless shows "Round a"; once shows no round. Outer rounds are left out. Counting across all levels at once ("Round 1/2 · Warm-Up 2/3") was hard to read. The notification and home-screen widget add the group name the same way. The ring always lays out the same five lines at the clock's width and cuts long ones with "…", so every phase's text is the same size. Paused, the clock blinks each second on the wall clock, as on the widget. The timer's Loop switch became a Rounds counter (0 = endless) like the groups'. "Forever" is called "endless" everywhere. Empty macro lists and the macro log centre their note like the home screen's.
+
+## Curfinity (2026-12-03)
+
+Endless is drawn with Curfinity, the app's own symbol, traced from the user's drawing (turned so its gap is on top) into assets/curfinity.svg and a small font (assets/fonts/Curfinity.ttf: U+E000 as a centred icon, U+221E for text; tool/curfinity_*.py rebuild it). `curfinitySpan` swaps ∞ in app text. Notifications and the home-screen widget show no endless symbol.

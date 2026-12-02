@@ -59,8 +59,8 @@ void main() {
     const p = Preset(
       id: 'x',
       name: 'Test',
-      loop: false,
-      phases: [
+      repeat: 1,
+      steps: [
         FixedPhase(
           label: 'A',
           sound: 'gong',
@@ -104,8 +104,8 @@ void main() {
       const p = Preset(
         id: 'p',
         name: 'p',
-        loop: false,
-        phases: [
+        repeat: 1,
+        steps: [
           RandomPhase(
             dice: DiceExpr(terms: [DiceTerm(count: 1, min: 5, max: 5)]),
           ),
@@ -131,8 +131,8 @@ void main() {
       const p = Preset(
         id: 'p',
         name: 'p',
-        loop: true,
-        phases: [FixedPhase(seconds: 60), FixedPhase(seconds: 30)],
+        repeat: 0,
+        steps: [FixedPhase(seconds: 60), FixedPhase(seconds: 30)],
       );
       final run = TimerRun(p, clock: clock)..start();
       now = now.add(const Duration(seconds: 60 + 30 + 60 + 10));
@@ -143,7 +143,7 @@ void main() {
     });
 
     test('pause freezes remaining time', () {
-      const p = Preset(id: 'p', name: 'p', phases: [FixedPhase(seconds: 100)]);
+      const p = Preset(id: 'p', name: 'p', steps: [FixedPhase(seconds: 100)]);
       final run = TimerRun(p, clock: clock)..start();
       now = now.add(const Duration(seconds: 40));
       run.pause();
@@ -160,8 +160,8 @@ void main() {
       const p = Preset(
         id: 'p',
         name: 'p',
-        loop: true,
-        phases: [FixedPhase(seconds: 60), FixedPhase(seconds: 30)],
+        repeat: 0,
+        steps: [FixedPhase(seconds: 60), FixedPhase(seconds: 30)],
       );
       final run = TimerRun(p, clock: clock)..start();
       run.skip();
@@ -172,12 +172,12 @@ void main() {
       expect(run.round, 2);
     });
 
-    test('zero-length phases never spin forever', () {
+    test('zero-length phases never spin endlessly', () {
       const p = Preset(
         id: 'p',
         name: 'p',
-        loop: true,
-        phases: [
+        repeat: 0,
+        steps: [
           RandomPhase(
             dice: DiceExpr(terms: [DiceTerm(count: 1, min: 0, max: 0)]),
           ),
@@ -204,8 +204,8 @@ void main() {
     const loop = Preset(
       id: 'p',
       name: 'p',
-      loop: true,
-      phases: [
+      repeat: 0,
+      steps: [
         FixedPhase(label: 'Focus', seconds: 252),
         FixedPhase(label: 'Rest', seconds: 60),
       ],
@@ -218,8 +218,8 @@ void main() {
     const once = Preset(
       id: 'q',
       name: 'q',
-      loop: false,
-      phases: [FixedPhase(seconds: 30)],
+      repeat: 1,
+      steps: [FixedPhase(seconds: 30)],
     );
     expect(
       phaseNotice(TimerRun(once)..start()),

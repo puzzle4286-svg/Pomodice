@@ -9,6 +9,8 @@ import '../models/preset.dart';
 import '../util/format.dart';
 import 'preset_editor_screen.dart';
 import 'settings_screen.dart';
+import 'curfinity.dart';
+import 'steps_editor.dart' show roundsIcon;
 import '../platform/window.dart';
 import 'layout.dart';
 import 'swipe_actions.dart';
@@ -330,8 +332,15 @@ class PresetCard extends StatelessWidget {
         'No phases'
       else
         phaseCount == 1 ? '1 phase' : '$phaseCount phases',
-      if (phaseCount > 0) formatRange(ranges.low, ranges.high),
+      if (phaseCount > 0)
+        formatRunRange(ranges.low, ranges.high, endless: ranges.endless),
     ].join(' · ');
+
+    final repeatText = switch (preset.repeat) {
+      0 => 'Endless',
+      1 => 'Runs once',
+      final n => 'Runs $n times',
+    };
 
     return Card(
       margin: EdgeInsets.symmetric(
@@ -350,12 +359,12 @@ class PresetCard extends StatelessWidget {
               Row(
                 children: [
                   Tooltip(
-                    message: preset.loop ? 'Loops' : 'Runs once',
+                    message: repeatText,
                     child: Semantics(
-                      label: preset.loop ? 'Loops' : 'Runs once',
+                      label: repeatText,
                       excludeSemantics: true,
                       child: Icon(
-                        preset.loop ? Icons.repeat : Icons.arrow_right_alt,
+                        roundsIcon(preset.repeat),
                         color: color,
                         size: 22,
                         shadows: Neon.textGlow(context, color),
@@ -396,8 +405,8 @@ class PresetCard extends StatelessWidget {
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      for (final p in preset.phases)
-                        PhaseChip(phase: p, color: color),
+                      for (final s in preset.steps)
+                        PhaseChip(step: s, color: color),
                     ],
                   ),
                 ),
@@ -424,28 +433,37 @@ IconData phaseIcon(PhaseKind k) => switch (k) {
   PhaseKind.multiply => Icons.close,
 };
 
-/// Small tinted tag for one phase: icon, label and summary.
+/// Small tinted tag for one phase or group: icon, label and summary.
 class PhaseChip extends StatelessWidget {
-  const PhaseChip({super.key, required this.phase, required this.color});
+  const PhaseChip({super.key, required this.step, required this.color});
 
-  final Phase phase;
+  final TimerStep step;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final summary = phaseSummary(phase);
+    final (icon, summary) = switch (step) {
+      PhaseGroup(:final repeat) => (
+        roundsIcon(repeat == 1 ? 2 : repeat),
+        repeat == 0 ? '× ∞' : '× $repeat',
+      ),
+      final Phase p => (phaseIcon(p.kind), phaseSummary(p)),
+    };
+    final label = step.label.isEmpty && step is PhaseGroup
+        ? 'Group'
+        : step.label;
     return EntryStrip(
       color: color,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(phaseIcon(phase.kind), size: 14),
+          Icon(icon, size: 14),
           const SizedBox(width: 4),
           Flexible(
-            child: Text(
-              phase.label.isEmpty ? summary : '${phase.label} · $summary',
+            child: Text.rich(
+              curfinitySpan(label.isEmpty ? summary : '$label · $summary'),
               overflow: TextOverflow.ellipsis,
               style: text.labelMedium?.copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],

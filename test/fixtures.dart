@@ -16,8 +16,8 @@ List<Preset> legacyExamples() => [
     id: Preset.newId(),
     name: 'Random focus',
     color: 0xFF1E88E5,
-    loop: true,
-    phases: const [
+    repeat: 0,
+    steps: const [
       RandomPhase(
         label: 'Focus',
         dice: DiceExpr(terms: [DiceTerm(count: 1, min: 15, max: 30)]),
@@ -29,8 +29,8 @@ List<Preset> legacyExamples() => [
     id: Preset.newId(),
     name: 'Dice drill',
     color: 0xFFF4511E,
-    loop: false,
-    phases: const [
+    repeat: 1,
+    steps: const [
       RandomPhase(
         label: 'Warm up',
         dice: DiceExpr(

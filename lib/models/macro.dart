@@ -1,7 +1,8 @@
-// Macros: hooks a phase can fire, at the moment chosen in Settings (phase
-// start or end). An automation macro sends an Android broadcast that an
-// automation app (MacroDroid, Tasker, Easer…) listens for; a Curbox macro
-// changes something in Curbox for the phase through Curbox's API.
+// Macros: hooks a phase can fire at its start or end. On the phone, an
+// automation macro sends an Android broadcast that an automation app
+// (MacroDroid, Tasker, Easer…) listens for, and a Curbox macro changes
+// something in Curbox for the phase through Curbox's API. On a computer,
+// a command macro runs a shell command.
 
 import 'dart:math';
 
@@ -11,7 +12,10 @@ enum MacroKind {
   broadcast('Automation app'),
 
   /// Changes something in Curbox for the phase, through its own API.
-  curbox('Curbox');
+  curbox('Curbox'),
+
+  /// Runs a shell command on the computer.
+  command('Command');
 
   const MacroKind(this.label);
   final String label;
@@ -123,6 +127,7 @@ class Macro {
     this.curboxGroup = '',
     this.curboxGroupName = '',
     this.curboxEnable = true,
+    this.command = '',
   });
 
   final String id;
@@ -144,6 +149,9 @@ class Macro {
   /// For a Curbox switch: on (true) or off during the phase.
   final bool curboxEnable;
 
+  /// For a command macro: the shell command it runs.
+  final String command;
+
   Macro copyWith({String? name, String? macroName}) => Macro(
     id: id,
     name: name ?? this.name,
@@ -153,6 +161,7 @@ class Macro {
     curboxGroup: curboxGroup,
     curboxGroupName: curboxGroupName,
     curboxEnable: curboxEnable,
+    command: command,
   );
 
   /// A switch with its state: "Gray on", "Reel blocker off".
@@ -165,6 +174,10 @@ class Macro {
   String get displayName {
     if (name.isNotEmpty) return name;
     if (kind == MacroKind.broadcast) return macroName;
+    if (kind == MacroKind.command) {
+      final c = command.trim().split('\n').first;
+      return c.length > 30 ? '${c.substring(0, 29)}…' : c;
+    }
     final a = curboxAction;
     if (a == CurboxAction.focus) return 'Curbox focus';
     final what = a.needsTarget && curboxGroupName.isNotEmpty
@@ -178,6 +191,9 @@ class Macro {
   /// Signal note".
   String get summary {
     if (kind == MacroKind.broadcast) return 'Automation app · $macroName';
+    if (kind == MacroKind.command) {
+      return 'Command · ${command.trim().split('\n').first}';
+    }
     final a = curboxAction;
     final group = curboxGroupName.isEmpty ? 'no group' : curboxGroupName;
     return [
@@ -197,6 +213,7 @@ class Macro {
     if (curboxGroup.isNotEmpty) 'curboxGroup': curboxGroup,
     if (curboxGroupName.isNotEmpty) 'curboxGroupName': curboxGroupName,
     if (!curboxEnable) 'enable': false,
+    if (kind == MacroKind.command) 'command': command,
   };
 
   static Macro? fromJson(Object? j) {
@@ -217,6 +234,7 @@ class Macro {
       curboxGroup: j['curboxGroup'] as String? ?? '',
       curboxGroupName: j['curboxGroupName'] as String? ?? '',
       curboxEnable: j['enable'] as bool? ?? true,
+      command: j['command'] as String? ?? '',
     );
   }
 
@@ -244,14 +262,15 @@ class MacroLogEntry {
   /// What was asked: "Broadcast at phase start", "Gray on"…
   final String what;
 
-  /// What came back: Sent, OK, SKIPPED, DENIED, FAILED, UNAVAILABLE…
+  /// What came back: Sent, OK, Done, Running, SKIPPED, DENIED, FAILED,
+  /// UNAVAILABLE, "Exit 1: …"…
   final String answer;
 
   /// The phase and timer it was for; "Test" for a test from the editor.
   final String phase;
   final String timer;
 
-  bool get ok => answer == 'OK' || answer == 'Sent';
+  bool get ok => const {'OK', 'Sent', 'Done', 'Running'}.contains(answer);
 
   Map<String, dynamic> toJson() => {
     'at': at.millisecondsSinceEpoch,

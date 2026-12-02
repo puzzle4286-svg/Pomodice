@@ -63,6 +63,11 @@ String phaseSummary(Phase p) => switch (p) {
     random ? '× ${dice.notation}' : '× ${formatFactor(factor)}',
 };
 
+/// A whole run's length: "1h – 2h", or "Endless" when a group or the
+/// timer is endless.
+String formatRunRange(int low, int high, {bool endless = false}) =>
+    endless ? 'Endless' : formatRange(low, high);
+
 String phaseKindLabel(PhaseKind k) => switch (k) {
   PhaseKind.fixed => 'Fixed',
   PhaseKind.random => 'Random',

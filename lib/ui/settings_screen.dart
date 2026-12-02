@@ -296,8 +296,8 @@ class SettingsScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    'Macros have no effect on desktop. Your choice is kept '
-                    'for phones.',
+                    'Only Command macros run on a computer. Phone macros '
+                    'are kept for the phone.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),

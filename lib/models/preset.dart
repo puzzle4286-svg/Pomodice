@@ -183,8 +183,72 @@ enum AlertVibration {
   }
 }
 
-/// One step of a preset. [label] is optional ("Focus", "Break").
-sealed class Phase {
+/// One item in a timer's (or a group's) list: a [Phase] or a
+/// [PhaseGroup].
+sealed class TimerStep {
+  const TimerStep();
+
+  String get label;
+
+  Map<String, dynamic> toJson();
+
+  static TimerStep fromJson(Map<String, dynamic> j) =>
+      j['kind'] == 'group' ? PhaseGroup.fromJson(j) : Phase.fromJson(j);
+
+  /// How many phases this holds (once each, ignoring repeats).
+  int get phaseCount => switch (this) {
+    PhaseGroup(:final steps) => steps.fold(0, (n, s) => n + s.phaseCount),
+    Phase() => 1,
+  };
+}
+
+/// Every phase in [steps], depth first, each once.
+List<Phase> flattenPhases(List<TimerStep> steps) => [
+  for (final s in steps)
+    ...switch (s) {
+      PhaseGroup(:final steps) => flattenPhases(steps),
+      final Phase p => [p],
+    },
+];
+
+/// Steps that run together [repeat] times before the timer moves on; 0
+/// repeats them endlessly, so nothing after the group runs. Groups can hold
+/// groups.
+class PhaseGroup extends TimerStep {
+  const PhaseGroup({this.label = '', this.repeat = 2, this.steps = const []});
+
+  @override
+  final String label;
+  final int repeat;
+  final List<TimerStep> steps;
+
+  PhaseGroup copyWith({String? label, int? repeat, List<TimerStep>? steps}) =>
+      PhaseGroup(
+        label: label ?? this.label,
+        repeat: repeat ?? this.repeat,
+        steps: steps ?? this.steps,
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'kind': 'group',
+    'label': label,
+    'repeat': repeat,
+    'steps': [for (final s in steps) s.toJson()],
+  };
+
+  factory PhaseGroup.fromJson(Map<String, dynamic> j) => PhaseGroup(
+    label: j['label'] as String? ?? '',
+    repeat: max(0, (j['repeat'] as num?)?.toInt() ?? 1),
+    steps: [
+      for (final s in (j['steps'] as List? ?? const []))
+        TimerStep.fromJson(Map<String, dynamic>.from(s as Map)),
+    ],
+  );
+}
+
+/// One timed step of a preset. [label] is optional ("Focus", "Break").
+sealed class Phase extends TimerStep {
   const Phase({
     this.label = '',
     this.sound,
@@ -193,6 +257,7 @@ sealed class Phase {
     this.endMacros = const [],
   });
 
+  @override
   final String label;
 
   /// Id of the sound when this phase ends: a built-in [AlertSound] name or
@@ -211,8 +276,6 @@ sealed class Phase {
   final List<String> startMacros;
   final List<String> endMacros;
   PhaseKind get kind;
-
-  Map<String, dynamic> toJson();
 
   /// Fields every phase type saves.
   Map<String, dynamic> get _common => {
@@ -360,8 +423,8 @@ class Preset {
     required this.id,
     required this.name,
     this.color = 0xFF00897B,
-    this.loop = true,
-    this.phases = const [],
+    this.repeat = 0,
+    this.steps = const [],
   });
 
   final String id;
@@ -369,39 +432,55 @@ class Preset {
 
   /// Content colour (ARGB), from the house palette.
   final int color;
-  final bool loop;
-  final List<Phase> phases;
+
+  /// How many rounds the timer runs; 0 is endless.
+  final int repeat;
+
+  /// Its phases and groups, in order.
+  final List<TimerStep> steps;
+
+  /// Whether it starts again after the last round, endlessly.
+  bool get loop => repeat == 0;
+
+  /// Every phase, depth first, each once. A run's phase index points
+  /// into this.
+  List<Phase> get phases => flattenPhases(steps);
 
   Preset copyWith({
     String? id,
     String? name,
     int? color,
-    bool? loop,
-    List<Phase>? phases,
+    int? repeat,
+    List<TimerStep>? steps,
   }) => Preset(
     id: id ?? this.id,
     name: name ?? this.name,
     color: color ?? this.color,
-    loop: loop ?? this.loop,
-    phases: phases ?? this.phases,
+    repeat: repeat ?? this.repeat,
+    steps: steps ?? this.steps,
   );
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
     'color': color,
-    'loop': loop,
-    'phases': [for (final p in phases) p.toJson()],
+    'repeat': repeat,
+    // For older versions, which only know looping or not.
+    'loop': repeat != 1,
+    'phases': [for (final s in steps) s.toJson()],
   };
 
   factory Preset.fromJson(Map<String, dynamic> j) => Preset(
     id: j['id'] as String,
     name: j['name'] as String? ?? 'Timer',
     color: (j['color'] as num?)?.toInt() ?? 0xFF00897B,
-    loop: j['loop'] as bool? ?? true,
-    phases: [
+    repeat: switch (j['repeat']) {
+      final num n => max(0, n.toInt()),
+      _ => (j['loop'] as bool? ?? true) ? 0 : 1,
+    },
+    steps: [
       for (final p in (j['phases'] as List? ?? const []))
-        Phase.fromJson(Map<String, dynamic>.from(p as Map)),
+        TimerStep.fromJson(Map<String, dynamic>.from(p as Map)),
     ],
   );
 

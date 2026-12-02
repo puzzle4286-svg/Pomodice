@@ -100,26 +100,87 @@ class Distribution {
               ),
     };
 
-/// Ranges for every phase in order, and for one whole round.
-({List<({int low, int high})> phases, int low, int high}) presetRanges(
-  Preset preset,
-) {
-  final out = <({int low, int high})>[];
-  // A leading multiply in a loop uses the round's last phase; seed with a
-  // first pass so that value is known.
-  var prev = (low: 0, high: 0);
-  if (preset.loop && preset.phases.isNotEmpty) {
-    for (final p in preset.phases) {
-      prev = phaseRange(p, prev);
+typedef Range = ({int low, int high});
+
+/// Possible lengths, in seconds: of each step (a group's covers all its
+/// rounds, or one round when it is endless), of each phase in
+/// [Preset.phases] order, and of the whole run (one round when the timer
+/// is endless). A step that runs several times gets the widest range
+/// it can have. [endless]: an endless group is reached, so the
+/// run never ends.
+({
+  Map<TimerStep, Range> steps,
+  List<Range> phases,
+  int low,
+  int high,
+  bool endless,
+})
+presetRanges(Preset preset) {
+  var endless = false;
+  final ranges = Map<TimerStep, Range>.identity();
+  void widen(TimerStep s, Range r) {
+    final old = ranges[s];
+    ranges[s] = old == null
+        ? r
+        : (low: min(old.low, r.low), high: max(old.high, r.high));
+  }
+
+  // Runs [steps] [repeat] times from the previous phase's range [prev];
+  // returns the total and the last phase's range.
+  ({Range total, Range last}) run(
+    List<TimerStep> steps,
+    int repeat,
+    Range prev,
+  ) {
+    var low = 0, high = 0;
+    // Endless: one round stands for it.
+    if (repeat == 0) {
+      endless = true;
+      repeat = 1;
     }
+    for (var pass = 1; pass <= repeat; pass++) {
+      // Many rounds: the rest are taken to be like the last one, so deep
+      // nesting stays cheap.
+      if (pass > 20) {
+        final per = (low: low ~/ (pass - 1), high: high ~/ (pass - 1));
+        low += per.low * (repeat - pass + 1);
+        high += per.high * (repeat - pass + 1);
+        break;
+      }
+      for (final s in steps) {
+        final Range r;
+        switch (s) {
+          case PhaseGroup(:final steps, :final repeat):
+            final g = run(steps, repeat, prev);
+            r = g.total;
+            prev = g.last;
+          case final Phase p:
+            r = phaseRange(p, prev);
+            prev = r;
+        }
+        widen(s, r);
+        low += r.low;
+        high += r.high;
+      }
+    }
+    return (total: (low: low, high: high), last: prev);
   }
-  if (!preset.loop) prev = (low: 0, high: 0);
-  var low = 0, high = 0;
-  for (final p in preset.phases) {
-    prev = phaseRange(p, prev);
-    out.add(prev);
-    low += prev.low;
-    high += prev.high;
+
+  Range total;
+  if (preset.loop) {
+    // A leading multiply in a loop uses the round's last phase; a first
+    // pass finds it.
+    final seed = run(preset.steps, 1, (low: 0, high: 0)).last;
+    ranges.clear();
+    total = run(preset.steps, 1, seed).total;
+  } else {
+    total = run(preset.steps, preset.repeat, (low: 0, high: 0)).total;
   }
-  return (phases: out, low: low, high: high);
+  return (
+    steps: ranges,
+    phases: [for (final p in preset.phases) ranges[p] ?? (low: 0, high: 0)],
+    low: total.low,
+    high: total.high,
+    endless: endless,
+  );
 }

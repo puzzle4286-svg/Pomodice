@@ -1,6 +1,7 @@
 // The running timer: big countdown in a ring, what was rolled, what's
 // next, and Stop / Pause / Skip at the bottom.
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -310,6 +311,12 @@ class _Minimal extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
+            run.finished ? '' : groupText(run) ?? '',
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          Text(
             phaseTitle(run),
             style: theme.textTheme.displaySmall,
             textAlign: TextAlign.center,
@@ -320,7 +327,7 @@ class _Minimal extends StatelessWidget {
                 ? 'All phases finished'
                 : c == null
                 ? ''
-                : 'Phase ${c.index + 1} of ${run.preset.phases.length}',
+                : phaseCountText(run),
             style: theme.textTheme.titleLarge?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
@@ -332,8 +339,11 @@ class _Minimal extends StatelessWidget {
   }
 }
 
-/// The line under the phase counter: "Round N" when looping, with the
-/// pause icon beside it while paused; otherwise just the pause icon.
+/// The line under the phase counter: "Round 2 of 4" when the current
+/// group (or the timer) repeats. While paused a pause icon hangs off its
+/// right, or sits in the middle when there is no round. The line is
+/// always there, so pausing or a phase without rounds never moves or
+/// resizes the text above.
 class _StatusLine extends StatelessWidget {
   const _StatusLine({required this.run, required this.style});
 
@@ -345,70 +355,42 @@ class _StatusLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final paused = run.paused && !run.finished;
-    if (!run.preset.loop) return _PausedLabel(paused: paused, style: style);
+    final round = run.finished ? null : roundText(run);
     final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    // An invisible twin on the left balances the icon on the right, so
-    // the text stays centred and nothing shifts or resizes on pause.
-    Widget icon(bool visible) => Visibility(
-      visible: visible,
-      maintainSize: true,
-      maintainAnimation: true,
-      maintainState: true,
+    final size = (style?.fontSize ?? 16) * 1.2;
+    final icon = Visibility(
+      visible: paused,
       child: Icon(
         Icons.pause_rounded,
-        semanticLabel: visible ? 'Paused' : null,
-        size: (style?.fontSize ?? 16) * 1.2,
+        semanticLabel: 'Paused',
+        size: size,
         color: color,
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          icon(false),
-          const SizedBox(width: 6),
-          Text(
-            'Round ${run.round}',
-            style: style?.copyWith(
-              color: color,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        Text(
+          round ?? ' ',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style?.copyWith(
+            color: color,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
-          const SizedBox(width: 6),
-          icon(paused),
-        ],
-      ),
-    );
-  }
-}
-
-/// A pause icon under the phase counter while paused. Its space is always
-/// kept, so pausing doesn't shift (or, in the ring, resize) the text above.
-class _PausedLabel extends StatelessWidget {
-  const _PausedLabel({required this.paused, required this.style});
-
-  final bool paused;
-
-  /// Sizes the icon to match this text.
-  final TextStyle? style;
-
-  @override
-  Widget build(BuildContext context) {
-    return Visibility(
-      visible: paused,
-      maintainSize: true,
-      maintainAnimation: true,
-      maintainState: true,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Icon(
-          Icons.pause_rounded,
-          semanticLabel: 'Paused',
-          size: (style?.fontSize ?? 16) * 1.6,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
-      ),
+        if (round == null)
+          Positioned.fill(
+            child: OverflowBox(
+              maxWidth: double.infinity,
+              maxHeight: double.infinity,
+              child: icon,
+            ),
+          )
+        else
+          Positioned(right: -(size + 6), top: 0, bottom: 0, child: icon),
+      ],
     );
   }
 }
@@ -425,7 +407,6 @@ class _Ring extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final c = run.current;
     final title = phaseTitle(run);
     return LayoutBuilder(
       builder: (context, box) {
@@ -439,6 +420,17 @@ class _Ring extends StatelessWidget {
           fontSize: (base.fontSize ?? 22) * (360 / d).clamp(1.0, 1.5),
           color: scheme.onSurfaceVariant,
         );
+        final clockStyle = theme.textTheme.displayLarge?.copyWith(
+          fontWeight: FontWeight.w500,
+          color: run.paused ? scheme.onSurfaceVariant : scheme.primary,
+          fontFeatures: const [FontFeature.tabularFigures()],
+          shadows: run.paused ? null : Neon.textGlow(context, scheme.primary),
+        );
+        final clockWidth = (TextPainter(
+          text: TextSpan(text: '0:00:00', style: clockStyle),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout()).width.ceilToDouble();
         return Center(
           child: SizedBox.square(
             dimension: d,
@@ -455,37 +447,38 @@ class _Ring extends StatelessWidget {
                 // The text grows and shrinks with the ring.
                 padding: EdgeInsets.all(d * 0.17),
                 child: FittedBox(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        style: theme.textTheme.headlineSmall,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        formatClock(run.remaining),
-                        style: theme.textTheme.displayLarge?.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: run.paused
-                              ? scheme.onSurfaceVariant
-                              : scheme.primary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          shadows: run.paused
-                              ? null
-                              : Neon.textGlow(context, scheme.primary),
+                  // Always the same lines at the same width (the clock at
+                  // 0:00:00), so the text is the same size for every
+                  // phase; a longer line is cut short with "…".
+                  child: SizedBox(
+                    width: clockWidth,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _Line(
+                          run.finished ? '' : groupText(run) ?? '',
+                          style: label,
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        run.finished
-                            ? 'All phases finished'
-                            : 'Phase ${c!.index + 1} of ${run.preset.phases.length}',
-                        style: label,
-                      ),
-                      _StatusLine(run: run, style: label),
-                    ],
+                        _Line(title, style: theme.textTheme.headlineSmall),
+                        const SizedBox(height: 4),
+                        _Blink(
+                          on: run.paused && !run.finished,
+                          child: Text(
+                            formatClock(run.remaining),
+                            style: clockStyle,
+                            maxLines: 1,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        _Line(
+                          run.finished
+                              ? 'All phases finished'
+                              : phaseCountText(run),
+                          style: label,
+                        ),
+                        _StatusLine(run: run, style: label),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -495,6 +488,80 @@ class _Ring extends StatelessWidget {
       },
     );
   }
+}
+
+/// One line of the ring's text, centred; "…" when too long. An empty
+/// line keeps its height.
+class _Line extends StatelessWidget {
+  const _Line(this.text, {required this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text.isEmpty ? ' ' : text,
+    style: style,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    textAlign: TextAlign.center,
+  );
+}
+
+/// While [on], [child] blinks: shown one second, hidden the next, on the
+/// wall clock like the home-screen widget.
+class _Blink extends StatefulWidget {
+  const _Blink({required this.on, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  State<_Blink> createState() => _BlinkState();
+}
+
+class _BlinkState extends State<_Blink> {
+  Timer? _timer;
+
+  bool get _shown => !widget.on || DateTime.now().second.isEven;
+
+  void _schedule() {
+    _timer?.cancel();
+    if (!widget.on) return;
+    final now = DateTime.now();
+    _timer = Timer(Duration(milliseconds: 1000 - now.millisecond + 5), () {
+      if (!mounted) return;
+      setState(() {});
+      _schedule();
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(_Blink old) {
+    super.didUpdateWidget(old);
+    if (old.on != widget.on) _schedule();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Visibility(
+    visible: _shown,
+    maintainSize: true,
+    maintainAnimation: true,
+    maintainState: true,
+    child: widget.child,
+  );
 }
 
 class _RingPainter extends CustomPainter {

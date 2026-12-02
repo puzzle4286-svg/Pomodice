@@ -17,7 +17,7 @@ class ResolvedPhase {
     required this.detail,
   });
 
-  /// Position in the preset's phase list.
+  /// Position in [Preset.phases] (every phase, depth first).
   final int index;
 
   /// Length decided for this run of the phase.
@@ -25,6 +25,123 @@ class ResolvedPhase {
 
   /// How it was decided, e.g. "Rolled 27 on 2d20" or "12m × 7".
   final String detail;
+}
+
+/// One level of the walk: a list of steps, which of them is current,
+/// and which of its [repeat] rounds (0: endless) it is in.
+class _Level {
+  _Level(this.steps, this.repeat, this.offset, [this.label = '']);
+
+  final List<TimerStep> steps;
+  final int repeat;
+
+  /// The group's name; empty for the timer itself.
+  final String label;
+
+  /// Index in [Preset.phases] of this list's first phase.
+  final int offset;
+  int index = 0;
+  int round = 1;
+
+  _Level copy() => _Level(steps, repeat, offset, label)
+    ..index = index
+    ..round = round;
+
+  /// Index in [Preset.phases] of the current step's first phase.
+  int get phaseIndex {
+    var i = offset;
+    for (var k = 0; k < index; k++) {
+      i += steps[k].phaseCount;
+    }
+    return i;
+  }
+}
+
+/// Where a run is in a preset's tree of steps. Always on a phase, unless
+/// [done].
+class StepCursor {
+  StepCursor._(this._levels);
+
+  /// At the preset's first phase (done at once if it has none).
+  factory StepCursor.start(Preset preset) {
+    final c = StepCursor._([_Level(preset.steps, preset.repeat, 0)]);
+    if (preset.phases.isEmpty) {
+      c.done = true;
+    } else {
+      c._settle();
+    }
+    return c;
+  }
+
+  final List<_Level> _levels;
+  bool done = false;
+
+  StepCursor copy() =>
+      StepCursor._([for (final l in _levels) l.copy()])..done = done;
+
+  _Level get _inner => _levels.last;
+
+  /// The current phase and its index in [Preset.phases].
+  Phase get phase => _inner.steps[_inner.index] as Phase;
+  int get index => _inner.phaseIndex;
+
+  /// The timer's own round.
+  int get timerRound => _levels.first.round;
+
+  /// Position in the innermost list: phase [phaseNumber] of [phaseTotal]
+  /// (a group counts as one), round [round] of [rounds] (0: endless).
+  int get phaseNumber => _inner.index + 1;
+  int get phaseTotal => _inner.steps.length;
+  int get round => _inner.round;
+  int get rounds => _inner.repeat;
+
+  /// The timer, then each group the current phase is in (outermost
+  /// first): its name (empty for the timer), its round and how many
+  /// rounds it has (0: endless).
+  List<({String label, int round, int rounds})> get levels => [
+    for (final l in _levels) (label: l.label, round: l.round, rounds: l.repeat),
+  ];
+
+  /// Moves to the next phase, or sets [done].
+  void next() {
+    if (done) return;
+    _inner.index++;
+    _settle();
+  }
+
+  /// Goes down into groups and up out of finished ones until on a phase.
+  void _settle() {
+    while (true) {
+      final l = _inner;
+      if (l.index >= l.steps.length) {
+        l.round++;
+        if (l.repeat == 0 || l.round <= l.repeat) {
+          l.index = 0;
+        } else if (_levels.length == 1) {
+          done = true;
+          return;
+        } else {
+          _levels.removeLast();
+          _inner.index++;
+        }
+        continue;
+      }
+      final s = l.steps[l.index];
+      if (s is! PhaseGroup) return;
+      if (s.phaseCount == 0) {
+        l.index++; // an empty group has nothing to run
+      } else {
+        _levels.add(
+          _Level(
+            s.steps,
+            max(0, s.repeat),
+            l.phaseIndex,
+            s.label.isEmpty ? 'Group' : s.label,
+          ),
+        );
+      }
+    }
+  }
 }
 
 class TimerRun {
@@ -36,9 +153,14 @@ class TimerRun {
   final Random _rng;
   final DateTime Function() _now;
 
-  /// Round number, starting at 1 (only goes up when looping).
-  int round = 1;
+  /// The timer's round, starting at 1.
+  int get round => _cursor.timerRound;
   ResolvedPhase? current;
+
+  late StepCursor _cursor = StepCursor.start(preset);
+
+  /// Where the run is in its innermost group (or the timer).
+  StepCursor get position => _cursor;
   bool finished = false;
 
   DateTime? _endsAt;
@@ -56,15 +178,15 @@ class TimerRun {
 
   /// Begins at the first phase.
   void start() {
-    if (preset.phases.isEmpty) {
+    _cursor = StepCursor.start(preset);
+    if (_cursor.done) {
       finished = true;
       return;
     }
-    round = 1;
     finished = false;
     _pausedRemaining = null;
     _previousSeconds = 0;
-    _begin(0, _now());
+    _begin(_now());
   }
 
   Duration get remaining {
@@ -123,21 +245,32 @@ class TimerRun {
     if (wasPaused && !finished) _pausedRemaining = remaining;
   }
 
-  void _advance(DateTime from) {
-    var next = current!.index + 1;
-    if (next >= preset.phases.length) {
-      if (!preset.loop) {
-        finished = true;
-        return;
-      }
-      next = 0;
-      round++;
+  /// The indexes in [Preset.phases] of the (up to [count]) phases after
+  /// the current one.
+  List<int> upcoming(int count) {
+    if (finished || current == null) return const [];
+    final c = _cursor.copy();
+    final out = <int>[];
+    while (out.length < count) {
+      c.next();
+      if (c.done) break;
+      out.add(c.index);
     }
-    _begin(next, from);
+    return out;
   }
 
-  void _begin(int index, DateTime from) {
-    final phase = preset.phases[index];
+  void _advance(DateTime from) {
+    _cursor.next();
+    if (_cursor.done) {
+      finished = true;
+      return;
+    }
+    _begin(from);
+  }
+
+  void _begin(DateTime from) {
+    final index = _cursor.index;
+    final phase = _cursor.phase;
     final (seconds, detail) = switch (phase) {
       FixedPhase(:final seconds) => (seconds, 'Fixed ${formatTotal(seconds)}'),
       RandomPhase(:final dice, :final unit) => () {
@@ -155,7 +288,7 @@ class TimerRun {
         );
       }(),
     };
-    // Never a zero-length phase: a round of zeros would spin forever.
+    // Never a zero-length phase: a round of zeros would spin endlessly.
     final s = max(1, seconds);
     _previousSeconds = s;
     current = ResolvedPhase(index: index, seconds: s, detail: detail);

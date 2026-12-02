@@ -1,6 +1,6 @@
-// Full-page editor for a timer: name, colour, loop, and its phases
-// (tap or long-press to edit, swipe right to duplicate, left to delete).
-// Returns the saved preset, or null.
+// Full-page editor for a timer: name, colour, rounds, and its phases and
+// groups (tap or long-press to edit, swipe right to duplicate, left to
+// delete). Returns the saved preset, or null.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,9 +11,9 @@ import '../models/dice.dart';
 import '../models/preset.dart';
 import '../util/format.dart';
 import 'layout.dart';
-import 'home_screen.dart' show contentMaxWidth, phaseIcon;
+import 'home_screen.dart' show contentMaxWidth;
 import 'expandable_wrap.dart';
-import 'phase_sheet.dart';
+import 'steps_editor.dart';
 import 'swipe_actions.dart';
 
 /// Colours a timer can have: the same pool as the theme accent picker.
@@ -28,12 +28,37 @@ class PresetEditorScreen extends StatefulWidget {
   State<PresetEditorScreen> createState() => _PresetEditorScreenState();
 }
 
-class _PresetEditorScreenState extends State<PresetEditorScreen> {
+class _PresetEditorScreenState extends State<PresetEditorScreen>
+    with StepListEditing {
   late final _name = TextEditingController(text: widget.initial?.name ?? '');
   late int _color = widget.initial?.color ?? _nextColor();
-  late bool _loop = widget.initial?.loop ?? true;
-  late final List<Phase> _phases = [...?widget.initial?.phases];
+
+  /// Rounds; 0 is endless (the default for a new timer).
+  late int _rounds = widget.initial?.repeat ?? 0;
+  late final List<TimerStep> _steps = [...?widget.initial?.steps];
   bool _dirty = false;
+
+  @override
+  List<TimerStep> get steps => _steps;
+  @override
+  Color get stepColor => Color(_color);
+  @override
+  bool get startsTimer => true;
+  @override
+  bool get keepsOnePhase => true;
+  @override
+  String get orphanNote =>
+      'needs a phase before it${_rounds != 1 ? ' (1s in round 1)' : ''}';
+  @override
+  Map<TimerStep, Range> get stepRanges => presetRanges(_draft()).steps;
+
+  Preset _draft() => Preset(
+    id: widget.initial?.id ?? '',
+    name: _name.text.trim(),
+    color: _color,
+    repeat: _rounds,
+    steps: List.of(_steps),
+  );
 
   int _nextColor() {
     final used = {for (final p in AppScope.of(context).store.presets) p.color};
@@ -49,7 +74,8 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
     super.dispose();
   }
 
-  void _touch(VoidCallback f) => setState(() {
+  @override
+  void touch(VoidCallback f) => setState(() {
     f();
     _dirty = true;
   });
@@ -62,19 +88,18 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
       ).showSnackBar(const SnackBar(content: Text('Give the timer a name.')));
       return;
     }
-    if (_phases.isEmpty) {
-      _needsPhase('Add at least one phase.');
+    if (flattenPhases(_steps).isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Add at least one phase.')),
+        );
       return;
     }
+    final p = _draft();
     Navigator.pop(
       context,
-      Preset(
-        id: widget.initial?.id ?? Preset.newId(),
-        name: name,
-        color: _color,
-        loop: _loop,
-        phases: List.of(_phases),
-      ),
+      p.copyWith(id: p.id.isEmpty ? Preset.newId() : null),
     );
   }
 
@@ -92,66 +117,11 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
     nav.pop(); // no result: nothing to save
   }
 
-  /// A timer always keeps at least one phase.
-  void _needsPhase(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  static const _lastPhase =
-      'A timer needs at least one phase. Add another before deleting this one.';
-
-  Future<void> _editPhase(int? index) async {
-    final r = await showPhaseEditor(
-      context,
-      initial: index == null ? null : _phases[index],
-      color: Color(_color),
-      hasPrevious: (index ?? _phases.length) > 0,
-    );
-    if (r == null) return;
-    if (r.delete && _phases.length == 1) return _needsPhase(_lastPhase);
-    _touch(() {
-      if (r.delete && index != null) {
-        _phases.removeAt(index);
-      } else if (r.phase case final p?) {
-        if (index == null) {
-          _phases.add(p);
-        } else {
-          _phases[index] = p;
-        }
-      }
-    });
-  }
-
-  Future<bool> _confirmDiscard() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Discard changes?'),
-        content: const Text('Your changes to this timer will be lost.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep editing'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Discard'),
-          ),
-        ],
-      ),
-    );
-    return ok == true;
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final ranges = presetRanges(
-      Preset(id: '', name: '', loop: _loop, phases: _phases),
-    );
+    final ranges = presetRanges(_draft());
 
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -178,22 +148,19 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
               _Swatch(
                 color: c,
                 selected: c == _color,
-                onTap: () => _touch(() => _color = c),
+                onTap: () => touch(() => _color = c),
               ),
           ],
         ),
         const SizedBox(height: 8),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Loop'),
-          subtitle: Text(
-            _loop
-                ? 'Starts again after the last phase'
-                : 'Stops after the last phase',
-          ),
-          value: _loop,
-          onChanged: (v) => _touch(() => _loop = v),
+        roundsRow(
+          context,
+          value: _rounds,
+          min: 0,
+          subtitle: roundsText(_rounds),
+          onChanged: (v) => touch(() => _rounds = v),
         ),
+        endlessHint(context, endlessOthers),
       ],
     );
     final heading = Column(
@@ -208,9 +175,16 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          _phases.isEmpty
+          _steps.isEmpty
               ? 'Add a phase to get started.'
-              : formatRange(ranges.low, ranges.high),
+              : [
+                  if (_rounds > 1 && !ranges.endless) 'All rounds:',
+                  formatRunRange(
+                    ranges.low,
+                    ranges.high,
+                    endless: ranges.endless,
+                  ),
+                ].join(' '),
           style: theme.textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
             fontFeatures: const [FontFeature.tabularFigures()],
@@ -232,25 +206,12 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
               label: const Text('Delete timer'),
             ),
           );
-    Widget phaseList(EdgeInsets padding, Widget header, {Widget? footer}) =>
-        ReorderableListView.builder(
-          buildDefaultDragHandles: false,
-          padding: padding,
-          header: header,
-          footer: footer,
-          itemCount: _phases.length,
-          onReorderItem: (a, b) => _touch(() {
-            _phases.insert(b, _phases.removeAt(a));
-          }),
-          itemBuilder: _phaseRow,
-        );
-
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         final nav = Navigator.of(context);
-        if (await _confirmDiscard()) nav.pop();
+        if (await confirmDiscardDialog(context, 'timer')) nav.pop();
       },
       child: Scaffold(
         appBar: AppBar(
@@ -262,11 +223,7 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
             ),
           ],
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => _editPhase(null),
-          icon: const Icon(Icons.add),
-          label: const Text('Add phase'),
-        ),
+        floatingActionButton: addButtons(),
         body: SafeArea(
           child: isWide(context)
               ? WideColumns(
@@ -274,7 +231,7 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 8, 0, 32),
                     children: [details, ?delete],
                   ),
-                  right: phaseList(
+                  right: stepList(
                     const EdgeInsets.fromLTRB(0, 8, 16, 96),
                     heading,
                   ),
@@ -284,7 +241,7 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
                     constraints: const BoxConstraints(
                       maxWidth: contentMaxWidth,
                     ),
-                    child: phaseList(
+                    child: stepList(
                       const EdgeInsets.fromLTRB(16, 8, 16, 96),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -298,94 +255,6 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
                     ),
                   ),
                 ),
-        ),
-      ),
-    );
-  }
-
-  Widget _phaseRow(BuildContext context, int i) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final color = Color(_color);
-    final ranges = presetRanges(
-      Preset(id: '', name: '', loop: _loop, phases: _phases),
-    );
-    final p = _phases[i];
-    final r = ranges.phases[i];
-    final orphan = p is MultiplyPhase && i == 0;
-    return SwipeActions(
-      key: ObjectKey(p),
-      onEdit: () => _editPhase(i),
-      margin: const EdgeInsets.only(bottom: 6),
-      radius: 4,
-      onDuplicate: () =>
-          _touch(() => _phases.insert(i + 1, Phase.fromJson(p.toJson()))),
-      confirmDelete: () async {
-        if (_phases.length == 1) {
-          _needsPhase(_lastPhase);
-          return false;
-        }
-        return confirmDeleteDialog(
-          context,
-          title: p.label.isEmpty ? 'Delete this phase?' : 'Delete ${p.label}?',
-          message: 'The phase will be removed from this timer.',
-        );
-      },
-      onDelete: () => _touch(() => _phases.removeAt(i)),
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(4),
-            onTap: () => _editPhase(i),
-            onLongPress: () => _editPhase(i),
-            child: EntryStrip(
-              color: color,
-              padding: const EdgeInsets.fromLTRB(12, 6, 0, 6),
-              child: Row(
-                children: [
-                  Icon(phaseIcon(p.kind), size: 20),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          p.label.isEmpty
-                              ? '${phaseKindLabel(p.kind)} phase'
-                              : p.label,
-                          style: theme.textTheme.titleSmall,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          orphan
-                              ? '${phaseSummary(p)} · needs a phase before it${_loop ? ' (1s in round 1)' : ''}'
-                              : '${phaseSummary(p)} · ${formatRange(r.low, r.high)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: orphan
-                                ? scheme.error
-                                : scheme.onSurfaceVariant,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  ReorderableDragStartListener(
-                    index: i,
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Icon(
-                        Icons.drag_indicator,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );

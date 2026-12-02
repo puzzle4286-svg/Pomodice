@@ -124,7 +124,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.getTopLeft(find.text('Phases')).dx,
-      greaterThan(tester.getTopRight(find.text('Loop')).dx),
+      greaterThan(tester.getTopRight(find.text('Rounds')).dx),
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();

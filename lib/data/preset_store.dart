@@ -97,8 +97,8 @@ class PresetStore extends ChangeNotifier {
       id: Preset.newId(),
       name: 'Pomodice',
       color: 0xFFE53935,
-      loop: true,
-      phases: const [
+      repeat: 0,
+      steps: const [
         FixedPhase(label: 'Fixed Duration', seconds: 30),
         RandomPhase(
           label: 'Random Duration',
@@ -118,9 +118,9 @@ class PresetStore extends ChangeNotifier {
       id: Preset.newId(),
       name: 'Study Timer',
       color: 0xFF3949AB,
-      loop: true,
-      phases: const [
-        FixedPhase(label: 'Active', seconds: 2700),
+      repeat: 0,
+      steps: const [
+        FixedPhase(label: 'Action', seconds: 2700),
         FixedPhase(label: 'Rest', sound: 'gong', seconds: 900),
       ],
     ),
