@@ -57,14 +57,17 @@ class MacroEvent {
   };
 }
 
-Future<void> fireMacro(MacroEvent e) async {
-  if (!macrosSupported) return;
+/// Sends [e]; true when Android took the broadcast.
+Future<bool> fireMacro(MacroEvent e) async {
+  if (!macrosSupported) return false;
   try {
     await _channel.invokeMethod<void>('sendMacro', {
       'action': macroAction,
       'extras': e.extras,
     });
+    return true;
   } catch (err) {
     debugPrint('Could not send macro ${e.macro.macroName}: $err');
+    return false;
   }
 }

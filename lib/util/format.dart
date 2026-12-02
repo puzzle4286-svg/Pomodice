@@ -68,3 +68,8 @@ String phaseKindLabel(PhaseKind k) => switch (k) {
   PhaseKind.random => 'Random',
   PhaseKind.multiply => 'Multiply',
 };
+
+/// A time of day: "16:05:09".
+String clockTime(DateTime t) =>
+    '${t.hour}:${t.minute.toString().padLeft(2, '0')}:'
+    '${t.second.toString().padLeft(2, '0')}';

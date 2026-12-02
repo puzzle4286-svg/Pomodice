@@ -65,7 +65,8 @@ void main() {
           label: 'A',
           sound: 'gong',
           vibration: 'long',
-          macro: 'm1',
+          startMacros: ['m1', 'm2'],
+          endMacros: ['m3'],
           seconds: 90,
         ),
         RandomPhase(
@@ -84,8 +85,13 @@ void main() {
     expect(back.phases[1].sound, isNull);
     expect(back.phases[0].vibration, 'long');
     expect(back.phases[1].vibration, isNull);
-    expect(back.phases[0].macro, 'm1');
-    expect(back.phases[1].macro, isNull);
+    expect(back.phases[0].startMacros, ['m1', 'm2']);
+    expect(back.phases[0].endMacros, ['m3']);
+    expect(back.phases[1].startMacros, isEmpty);
+    // A phase from before start and end lists keeps its macro at the start.
+    final old = Phase.fromJson({'label': 'A', 'macro': 'm1', 'seconds': 60});
+    expect(old.startMacros, ['m1']);
+    expect(old.endMacros, isEmpty);
   });
 
   group('TimerRun', () {

@@ -62,11 +62,6 @@ class AppSettings extends ChangeNotifier {
       NotificationMode.phase,
     );
     _soundTiming = _readTiming(_prefs);
-    _macroTiming = _byName(
-      AlertTiming.values,
-      _prefs.getString('macroTiming'),
-      AlertTiming.start,
-    );
     _vibrateTiming = _readVibrateTiming(_prefs);
     // The global default is never None (that is per phase only).
     _customSounds = [
@@ -87,6 +82,10 @@ class AppSettings extends ChangeNotifier {
     ];
     _macros = [
       for (final j in _jsonList(_prefs.getString('macros'))) ?Macro.fromJson(j),
+    ];
+    _macroLog = [
+      for (final j in _jsonList(_prefs.getString('macroLog')))
+        ?MacroLogEntry.fromJson(j),
     ];
     final savedVibration = _prefs.getString('alertVibration');
     _alertVibration = vibrations.any((o) => o.id == savedVibration)
@@ -128,7 +127,6 @@ class AppSettings extends ChangeNotifier {
     'customVibrations',
     'soundOrder',
     'vibrationOrder',
-    'macroTiming',
     'macros',
   ];
 
@@ -185,17 +183,6 @@ class AppSettings extends ChangeNotifier {
   late NotificationMode _notifications;
   late AlertTiming _soundTiming;
   late AlertTiming _vibrateTiming;
-  late AlertTiming _macroTiming;
-
-  /// When phases fire their macro (Off turns every macro off).
-  AlertTiming get macroTiming => _macroTiming;
-
-  set macroTiming(AlertTiming v) {
-    _macroTiming = v;
-    _prefs.setString('macroTiming', v.name);
-    notifyListeners();
-  }
-
   late String _alertSound;
   late String _alertVibration;
   late List<CustomSound> _customSounds;
@@ -238,6 +225,28 @@ class AppSettings extends ChangeNotifier {
         if (m.id != id) m,
     ];
     _saveMacros();
+    notifyListeners();
+  }
+
+  late List<MacroLogEntry> _macroLog;
+
+  /// The last [macroLogSize] macro calls, oldest first. Not backed up.
+  List<MacroLogEntry> get macroLog => List.unmodifiable(_macroLog);
+  static const macroLogSize = 200;
+
+  void logMacro(MacroLogEntry e) {
+    final drop = _macroLog.length + 1 - macroLogSize;
+    _macroLog = [..._macroLog.skip(drop < 0 ? 0 : drop), e];
+    _prefs.setString(
+      'macroLog',
+      jsonEncode([for (final e in _macroLog) e.toJson()]),
+    );
+    notifyListeners();
+  }
+
+  void clearMacroLog() {
+    _macroLog = [];
+    _prefs.remove('macroLog');
     notifyListeners();
   }
 

@@ -128,15 +128,14 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
     if (r == null || r.finished) return;
     if (r.paused) {
       r.resume();
-      // The phase now ends later: move a Curbox session's end with it.
-      final m = r.current == null
-          ? null
-          : settings.macroById(r.preset.phases[r.current!.index].macro);
-      if (m != null &&
-          m.kind == MacroKind.curbox &&
-          m.curboxAction == CurboxAction.focus &&
-          settings.macroTiming != AlertTiming.off) {
-        _startCurbox(m);
+      // The phase now ends later: move Curbox sessions' end with it.
+      if (r.current case final c?) {
+        for (final m in _macrosOf(r.preset.phases[c.index].startMacros)) {
+          if (m.kind == MacroKind.curbox &&
+              m.curboxAction == CurboxAction.focus) {
+            _startCurbox(m, phaseTitle(r), resumed: true);
+          }
+        }
       }
     } else {
       r.pause();
@@ -211,9 +210,17 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Fires the macros of the phase that [ended] (its index) and, when
-  /// [started], of the phase that is now current, each only if its macro
-  /// is set to fire at that moment.
+  /// The macros with these ids that still exist.
+  List<Macro> _macrosOf(List<String> ids) => [
+    for (final id in ids) ?settings.macroById(id),
+  ];
+
+  /// Fires the macros of a phase change: those of the phase that [ended]
+  /// (its index), and when [started], those of the phase now current.
+  ///
+  /// A Curbox macro fired at a phase's start lasts for the phase: focus
+  /// stops and switches are put back when it ends. Fired at the end it is
+  /// a one-off change that stays.
   void _macros({int? ended, bool started = false}) {
     final r = _run;
     if (r == null || !macrosSupported) return;
@@ -222,61 +229,114 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
     final upcoming = upcomingPhases(r, count: 1);
     String nameAt(int i) => phaseName(phases[i]);
     if (ended != null) {
-      final m = settings.macroById(phases[ended].macro);
-      // Curbox focus spans its phase whenever macros are on, so it is
-      // turned off at the end whichever moment is chosen.
-      if (m != null && m.kind == MacroKind.curbox) {
-        if (m.curboxAction.isSwitch) {
-          _restoreSwitch(m); // even if macros were turned off meanwhile
-        } else if (settings.macroTiming != AlertTiming.off) {
-          stopCurboxFocus(m.curboxGroup);
+      final phase = nameAt(ended);
+      for (final m in _macrosOf(phases[ended].startMacros)) {
+        if (m.kind != MacroKind.curbox) continue;
+        m.curboxAction.isSwitch
+            ? _restoreSwitch(m, phase)
+            : _stopCurbox(m, phase);
+      }
+      for (final m in _macrosOf(phases[ended].endMacros)) {
+        if (m.kind == MacroKind.broadcast) {
+          _fire(
+            MacroEvent(
+              macro: m,
+              event: 'end',
+              phase: phase,
+              timer: r.preset.name,
+              // After a stop or the last phase there is no next one.
+              next: started && !r.finished && c != null ? nameAt(c.index) : '',
+              phaseNumber: ended + 1,
+              round: r.round,
+            ),
+          );
+        } else if (m.curboxAction.isSwitch) {
+          _setSwitch(m, phase, lasting: true);
         }
-      } else if (m != null && settings.macroTiming == AlertTiming.end) {
-        fireMacro(
-          MacroEvent(
-            macro: m,
-            event: 'end',
-            phase: nameAt(ended),
-            timer: r.preset.name,
-            // After a stop or the last phase there is no next one.
-            next: started && !r.finished && c != null ? nameAt(c.index) : '',
-            phaseNumber: ended + 1,
-            round: r.round,
-          ),
-        );
+        // A focus session needs a phase to last for: start only.
       }
     }
     if (started && c != null && !r.finished) {
-      final m = settings.macroById(phases[c.index].macro);
-      if (m != null && m.kind == MacroKind.curbox) {
-        if (settings.macroTiming != AlertTiming.off) {
-          m.curboxAction.isSwitch ? _setSwitch(m) : _startCurbox(m);
+      final phase = nameAt(c.index);
+      for (final m in _macrosOf(phases[c.index].startMacros)) {
+        if (m.kind == MacroKind.broadcast) {
+          _fire(
+            MacroEvent(
+              macro: m,
+              event: 'start',
+              phase: phase,
+              timer: r.preset.name,
+              next: upcoming.isEmpty ? '' : nameAt(upcoming.first),
+              phaseNumber: c.index + 1,
+              round: r.round,
+              seconds: c.seconds,
+            ),
+          );
+        } else if (m.curboxAction.isSwitch) {
+          _setSwitch(m, phase);
+        } else {
+          _startCurbox(m, phase);
         }
-      } else if (m != null && settings.macroTiming == AlertTiming.start) {
-        fireMacro(
-          MacroEvent(
-            macro: m,
-            event: 'start',
-            phase: nameAt(c.index),
-            timer: r.preset.name,
-            next: upcoming.isEmpty ? '' : nameAt(upcoming.first),
-            phaseNumber: c.index + 1,
-            round: r.round,
-            seconds: c.seconds,
-          ),
-        );
       }
     }
   }
 
+  /// Adds a call to the macro log in Settings → Macros.
+  void _log(Macro m, String phase, String what, String answer) =>
+      settings.logMacro(
+        MacroLogEntry(
+          at: DateTime.now(),
+          macro: m.displayName,
+          what: what,
+          answer: answer,
+          phase: phase,
+          timer: _run?.preset.name ?? '',
+        ),
+      );
+
+  void _fire(MacroEvent e) {
+    final macro = e.macro;
+    final timer = e.timer;
+    fireMacro(e).then((sent) {
+      settings.logMacro(
+        MacroLogEntry(
+          at: DateTime.now(),
+          macro: macro.displayName,
+          what: 'Broadcast "${macro.macroName}" at phase ${e.event}',
+          answer: sent ? 'Sent' : 'Not sent',
+          phase: e.phase,
+          timer: timer,
+        ),
+      );
+    });
+  }
+
   /// Curbox focus with [m]'s group until the current phase ends.
-  void _startCurbox(Macro m) {
+  void _startCurbox(Macro m, String phase, {bool resumed = false}) {
     final r = _run;
     if (r == null || m.curboxGroup.isEmpty) return;
-    startCurboxFocus(m.curboxGroup, DateTime.now().add(r.remaining)).then((
-      answer,
-    ) {
-      if (answer != 'OK') debugPrint('Curbox focus not started: $answer');
+    final ends = DateTime.now().add(r.remaining);
+    startCurboxFocus(m.curboxGroup, ends).then((answer) {
+      _log(
+        m,
+        phase,
+        '${resumed ? 'Resumed: focus' : 'Focus'} on with '
+        '${m.curboxGroupName} until ${clockTime(ends)}',
+        answer,
+      );
+    });
+  }
+
+  void _stopCurbox(Macro m, String phase) {
+    stopCurboxFocus(m.curboxGroup).then((answer) {
+      _log(
+        m,
+        phase,
+        answer == 'SKIPPED'
+            ? 'Focus off: no ${m.curboxGroupName} session was on'
+            : 'Focus off',
+        answer,
+      );
     });
   }
 
@@ -294,35 +354,38 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  /// Sets [m]'s Curbox switch for the phase, remembering its state.
-  void _setSwitch(Macro m) => _queueSwitch(() async {
-    final r = await setCurboxSwitch(
-      m.curboxAction,
-      target: m.curboxGroup,
-      enable: m.curboxEnable,
-    );
-    if (r.answer == 'OK') {
-      // Kept from an earlier set of the same switch if there is one, so
-      // the state before the first phase is what comes back.
-      _switchWas.putIfAbsent(m.id, () => (was: r.was));
-    } else {
-      debugPrint('Curbox switch not set: ${r.answer}');
-    }
-  });
+  /// Sets [m]'s Curbox switch for the phase, remembering its state to
+  /// put back at its end; when [lasting], it stays as set.
+  void _setSwitch(Macro m, String phase, {bool lasting = false}) =>
+      _queueSwitch(() async {
+        final r = await setCurboxSwitch(
+          m.curboxAction,
+          target: m.curboxGroup,
+          enable: m.curboxEnable,
+        );
+        final was = r.was == null ? '' : ' (was ${r.was! ? 'on' : 'off'})';
+        _log(m, phase, '${m.curboxSwitchName(m.curboxEnable)}$was', r.answer);
+        if (r.answer == 'OK' && !lasting) {
+          _switchWas.putIfAbsent(m.id, () => (was: r.was));
+        }
+      });
 
   /// Puts [m]'s switch back as it was before its phase: the other way
   /// when Curbox didn't say, nothing when it was like that already.
-  void _restoreSwitch(Macro m) => _queueSwitch(() async {
+  void _restoreSwitch(Macro m, String phase) => _queueSwitch(() async {
     final before = _switchWas.remove(m.id);
     if (before == null) return;
     final back = before.was ?? !m.curboxEnable;
-    if (back == m.curboxEnable) return;
+    if (back == m.curboxEnable) {
+      _log(m, phase, '${m.curboxSwitchName(back)}: left as it was', 'OK');
+      return;
+    }
     final r = await setCurboxSwitch(
       m.curboxAction,
       target: m.curboxGroup,
       enable: back,
     );
-    if (r.answer != 'OK') debugPrint('Curbox switch not put back: ${r.answer}');
+    _log(m, phase, 'Put back: ${m.curboxSwitchName(back)}', r.answer);
   });
 
   /// Called with the run's state after every change that the widget shows;

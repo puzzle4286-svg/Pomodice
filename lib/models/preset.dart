@@ -185,7 +185,13 @@ enum AlertVibration {
 
 /// One step of a preset. [label] is optional ("Focus", "Break").
 sealed class Phase {
-  const Phase({this.label = '', this.sound, this.vibration, this.macro});
+  const Phase({
+    this.label = '',
+    this.sound,
+    this.vibration,
+    this.startMacros = const [],
+    this.endMacros = const [],
+  });
 
   final String label;
 
@@ -199,9 +205,11 @@ sealed class Phase {
   /// longer exists, uses the global one.
   final String? vibration;
 
-  /// Id of the macro this phase fires (see models/macro.dart); null or a
-  /// deleted id fires none.
-  final String? macro;
+  /// Ids of the macros fired when this phase starts, and when it ends (is
+  /// skipped, or the timer stops); see models/macro.dart. Deleted ids
+  /// fire nothing.
+  final List<String> startMacros;
+  final List<String> endMacros;
   PhaseKind get kind;
 
   Map<String, dynamic> toJson();
@@ -211,20 +219,33 @@ sealed class Phase {
     'label': label,
     'sound': ?sound,
     'vibration': ?vibration,
-    'macro': ?macro,
+    if (startMacros.isNotEmpty) 'startMacros': startMacros,
+    if (endMacros.isNotEmpty) 'endMacros': endMacros,
   };
+
+  static List<String> _ids(Object? v) => [
+    if (v is List)
+      for (final id in v)
+        if (id is String) id,
+  ];
 
   static Phase fromJson(Map<String, dynamic> j) {
     final label = j['label'] as String? ?? '';
     final sound = j['sound'] as String?;
     final vibration = j['vibration'] as String?;
-    final macro = j['macro'] as String?;
+    // Before start and end lists, a phase had one macro (fired at start).
+    final startMacros = [
+      ..._ids(j['startMacros']),
+      if (j['macro'] case final String old) old,
+    ];
+    final endMacros = _ids(j['endMacros']);
     return switch (j['kind']) {
       'random' => RandomPhase(
         label: label,
         sound: sound,
         vibration: vibration,
-        macro: macro,
+        startMacros: startMacros,
+        endMacros: endMacros,
         dice: DiceExpr.fromJson(Map<String, dynamic>.from(j['dice'] as Map)),
         unit: TimeUnit.byName(j['unit'] as String?),
       ),
@@ -232,7 +253,8 @@ sealed class Phase {
         label: label,
         sound: sound,
         vibration: vibration,
-        macro: macro,
+        startMacros: startMacros,
+        endMacros: endMacros,
         random: j['random'] as bool? ?? false,
         factor: (j['factor'] as num?)?.toDouble() ?? 2,
         dice: j['dice'] == null
@@ -243,7 +265,8 @@ sealed class Phase {
         label: label,
         sound: sound,
         vibration: vibration,
-        macro: macro,
+        startMacros: startMacros,
+        endMacros: endMacros,
         seconds: (j['seconds'] as num?)?.toInt() ?? 300,
       ),
     };
@@ -256,7 +279,8 @@ class FixedPhase extends Phase {
     super.label,
     super.sound,
     super.vibration,
-    super.macro,
+    super.startMacros,
+    super.endMacros,
     this.seconds = 300,
   });
 
@@ -279,7 +303,8 @@ class RandomPhase extends Phase {
     super.label,
     super.sound,
     super.vibration,
-    super.macro,
+    super.startMacros,
+    super.endMacros,
     this.dice = const DiceExpr(),
     this.unit = TimeUnit.minutes,
   });
@@ -306,7 +331,8 @@ class MultiplyPhase extends Phase {
     super.label,
     super.sound,
     super.vibration,
-    super.macro,
+    super.startMacros,
+    super.endMacros,
     this.random = false,
     this.factor = 2,
     this.dice = const DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 12)]),

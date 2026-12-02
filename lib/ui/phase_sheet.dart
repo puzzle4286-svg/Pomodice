@@ -55,8 +55,9 @@ class _PhaseSheetState extends State<_PhaseSheet> {
   /// Null = the global vibration from Settings.
   late String? _vibration = widget.initial?.vibration;
 
-  /// Null = no macro.
-  late String? _macro = widget.initial?.macro;
+  /// Macro ids fired at the start and at the end.
+  late List<String> _startMacros = [...?widget.initial?.startMacros];
+  late List<String> _endMacros = [...?widget.initial?.endMacros];
 
   // Fixed draft.
   late final int _fixedStart = switch (widget.initial) {
@@ -127,7 +128,8 @@ class _PhaseSheetState extends State<_PhaseSheet> {
             label: label,
             sound: _sound,
             vibration: _vibration,
-            macro: _macro,
+            startMacros: _startMacros,
+            endMacros: _endMacros,
             seconds: s,
           ),
           null,
@@ -141,7 +143,8 @@ class _PhaseSheetState extends State<_PhaseSheet> {
             label: label,
             sound: _sound,
             vibration: _vibration,
-            macro: _macro,
+            startMacros: _startMacros,
+            endMacros: _endMacros,
             dice: _randomDice,
             unit: _unit,
           ),
@@ -157,7 +160,8 @@ class _PhaseSheetState extends State<_PhaseSheet> {
               label: label,
               sound: _sound,
               vibration: _vibration,
-              macro: _macro,
+              startMacros: _startMacros,
+              endMacros: _endMacros,
               random: true,
               dice: _mulDice,
               factor: _factorValue ?? 2,
@@ -172,7 +176,8 @@ class _PhaseSheetState extends State<_PhaseSheet> {
             label: label,
             sound: _sound,
             vibration: _vibration,
-            macro: _macro,
+            startMacros: _startMacros,
+            endMacros: _endMacros,
             random: false,
             factor: f,
             dice: _mulDice,
@@ -262,7 +267,8 @@ class _PhaseSheetState extends State<_PhaseSheet> {
       const SizedBox(height: 24),
       _soundTile(theme),
       _vibrationTile(),
-      _macroTile(),
+      _macroTile(atEnd: false),
+      _macroTile(atEnd: true),
       if (editing) ...[
         const SizedBox(height: 24),
         TextButton.icon(
@@ -383,28 +389,25 @@ class _PhaseSheetState extends State<_PhaseSheet> {
     );
   }
 
-  /// The phase's macro, fired at the moment set in Settings.
-  Widget _macroTile() {
+  /// The macros fired when the phase starts, or when it ends.
+  Widget _macroTile({required bool atEnd}) {
     final settings = AppScope.of(context).settings;
-    // A deleted macro shows (and saves) as None.
-    final own = settings.macroById(_macro);
+    // Deleted macros show (and save) as gone.
+    final ids = [
+      for (final id in atEnd ? _endMacros : _startMacros)
+        if (settings.macroById(id) != null) id,
+    ];
+    final names = [for (final id in ids) settings.macroById(id)!.displayName];
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.bolt_outlined),
-      title: Text(switch (settings.macroTiming) {
-        AlertTiming.end => 'Macro at the end',
-        _ => 'Macro at the start',
-      }),
-      subtitle: Text(
-        (own == null ? 'None' : '${own.displayName} · ${own.summary}') +
-            (settings.macroTiming == AlertTiming.off
-                ? '\nMacros are off in Settings'
-                : ''),
-      ),
+      leading: Icon(atEnd ? Icons.logout : Icons.bolt_outlined),
+      title: Text(atEnd ? 'Macros at the end' : 'Macros at the start'),
+      subtitle: Text(names.isEmpty ? 'None' : names.join(', ')),
       trailing: const Icon(Icons.chevron_right),
       onTap: () async {
-        final r = await pickMacro(context, selected: own?.id);
-        if (r != null) setState(() => _macro = r.value);
+        final r = await pickMacros(context, selected: ids, atEnd: atEnd);
+        if (r == null) return;
+        setState(() => atEnd ? _endMacros = r : _startMacros = r);
       },
     );
   }

@@ -38,26 +38,37 @@ void main() {
     );
     s.reload();
     expect(s.macroById(m.id)?.name, 'Signal note');
-    expect(s.macroTiming, AlertTiming.start);
-    s.macroTiming = AlertTiming.end;
-    s.reload();
-    expect(s.macroTiming, AlertTiming.end);
     expect(s.toBackup().containsKey('macros'), isTrue);
     s.deleteMacro(m.id);
     expect(s.macroById(m.id), isNull);
   });
 
-  Preset work(String a, String b) => Preset(
+  Preset work(
+    String a,
+    String b, {
+    List<String> endA = const [],
+    List<String> endB = const [],
+  }) => Preset(
     id: 'p',
     name: 'Work',
     phases: [
-      FixedPhase(label: 'Focus', macro: a, seconds: 60),
-      FixedPhase(label: 'Rest', macro: b, seconds: 60),
+      FixedPhase(
+        label: 'Focus',
+        startMacros: [if (a.isNotEmpty) a],
+        endMacros: endA,
+        seconds: 60,
+      ),
+      FixedPhase(
+        label: 'Rest',
+        startMacros: [if (b.isNotEmpty) b],
+        endMacros: endB,
+        seconds: 60,
+      ),
       const FixedPhase(label: 'Idle', seconds: 60),
     ],
   );
 
-  test('at phase start, each phase fires its macro as it starts', () async {
+  test('start macros fire as their phase starts', () async {
     final s = await settings();
     s.addMacro(const Macro(id: 'focus', name: 'focus', macroName: 'focus'));
     s.addMacro(const Macro(id: 'note', name: 'note', macroName: 'note'));
@@ -77,34 +88,36 @@ void main() {
     c.skip(); // Focus again, round 2.
     expect(sent, hasLength(3));
     expect(sent.last['round'], '2');
-    c.stop(); // No end events in start mode.
+    c.stop(); // Focus has no end macros.
     expect(sent, hasLength(3));
     c.dispose();
   });
 
-  test('at phase end, macros fire as their phase ends or stops', () async {
+  test('end macros fire as their phase ends, is skipped or stops', () async {
     final s = await settings();
-    s.macroTiming = AlertTiming.end;
-    s.addMacro(const Macro(id: 'focus', name: 'focus', macroName: 'focus'));
-    s.addMacro(const Macro(id: 'note', name: 'note', macroName: 'note'));
-    final c = RunController(s)..start(work('focus', 'note'));
-    expect(sent, isEmpty);
-    c.skip(); // Focus ends.
-    expect(sent.single['event'], 'end');
-    expect(sent.single['phase'], 'Focus');
-    expect(sent.single['next'], 'Rest');
+    for (final id in ['on', 'off', 'note']) {
+      s.addMacro(Macro(id: id, macroName: id));
+    }
+    final c = RunController(s)
+      ..start(work('on', '', endA: ['off', 'note'], endB: ['note']));
+    expect(sent.single['macro'], 'on');
+    c.skip(); // Focus ends: both its end macros, in order.
+    expect(sent, hasLength(3));
+    expect([sent[1]['macro'], sent[2]['macro']], ['off', 'note']);
+    expect(sent[1]['event'], 'end');
+    expect(sent[1]['phase'], 'Focus');
+    expect(sent[1]['next'], 'Rest');
     c.stop(); // Rest ends by stopping.
-    expect(sent, hasLength(2));
+    expect(sent, hasLength(4));
     expect(sent.last['phase'], 'Rest');
     expect(sent.last['next'], '');
     c.dispose();
   });
 
-  test('Off fires nothing', () async {
+  test('a phase without macros fires nothing', () async {
     final s = await settings();
-    s.macroTiming = AlertTiming.off;
     s.addMacro(const Macro(id: 'focus', name: 'focus', macroName: 'focus'));
-    final c = RunController(s)..start(work('focus', 'focus'));
+    final c = RunController(s)..start(work('', ''));
     c.skip();
     c.stop();
     expect(sent, isEmpty);
@@ -141,7 +154,7 @@ void main() {
         id: 'p',
         name: 'Curbox Pomodoro',
         phases: [
-          FixedPhase(label: 'Active', macro: focus.id, seconds: 1500),
+          FixedPhase(label: 'Active', startMacros: [focus.id], seconds: 1500),
           const FixedPhase(label: 'Passive', seconds: 300),
         ],
       ),
@@ -261,6 +274,63 @@ void main() {
     await settle();
     expect(on, isTrue);
     expect(calls, hasLength(1)); // only the set; nothing to put back
+    c.dispose();
+  });
+
+  test('every macro call is logged, newest last and capped', () async {
+    final s = await settings();
+    s.addMacro(
+      const Macro(id: 'n', name: 'Note to self', macroName: 'Signal note'),
+    );
+    final c = RunController(s)..start(work('n', ''));
+    await Future<void>.delayed(Duration.zero);
+    final e = s.macroLog.single;
+    expect(e.macro, 'Note to self');
+    expect(e.answer, 'Sent');
+    expect(e.phase, 'Focus');
+    expect(e.timer, 'Work');
+    s.reload();
+    expect(s.macroLog, hasLength(1)); // kept across restarts
+    expect(s.toBackup().containsKey('macroLog'), isFalse);
+    for (var i = 0; i < AppSettings.macroLogSize + 5; i++) {
+      s.logMacro(
+        MacroLogEntry(at: DateTime.now(), macro: '$i', what: '', answer: ''),
+      );
+    }
+    expect(s.macroLog, hasLength(AppSettings.macroLogSize));
+    expect(s.macroLog.last.macro, '${AppSettings.macroLogSize + 4}');
+    s.clearMacroLog();
+    expect(s.macroLog, isEmpty);
+    c.dispose();
+  });
+
+  test('a Curbox switch at a phase end is set and stays', () async {
+    final calls = <Map>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('pomodice/curbox'), (
+          call,
+        ) async {
+          calls.add(call.arguments as Map);
+          return {'answer': 'OK', 'was': true};
+        });
+    final s = await settings();
+    s.addMacro(
+      const Macro(
+        id: 'reels',
+        kind: MacroKind.curbox,
+        curboxAction: CurboxAction.reelBlocker,
+        curboxEnable: false,
+      ),
+    );
+    final c = RunController(s)..start(work('', '', endA: ['reels']));
+    c.skip(); // Focus ends: reel blocker off.
+    await Future<void>.delayed(Duration.zero);
+    c.skip(); // Rest ends: nothing put back.
+    c.stop();
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, hasLength(1));
+    expect(calls.single['command'], 'SET_REEL_BLOCKER');
+    expect(calls.single['enable'], isFalse);
     c.dispose();
   });
 }

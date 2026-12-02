@@ -1,5 +1,5 @@
-// Settings → Macros: the list page, the macro editor, the info dialog
-// (with MacroDroid setup) and the picker a phase uses to choose one.
+// Settings → Macros: the list page, the macro editor, the log, the guide
+// (with MacroDroid setup) and the picker phases choose theirs with.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,10 +8,12 @@ import '../app/app.dart';
 import '../models/macro.dart';
 import '../platform/curbox.dart';
 import '../platform/macros.dart';
+import '../util/format.dart';
+import '../app/settings.dart';
 import 'home_screen.dart' show contentMaxWidth;
 
 /// Settings → Macros: every macro, to add, edit or delete. Phases pick
-/// one in their editor.
+/// theirs in their editor.
 class MacrosScreen extends StatelessWidget {
   const MacrosScreen({super.key});
 
@@ -27,6 +29,11 @@ class MacrosScreen extends StatelessWidget {
           appBar: AppBar(
             title: const Text('Macros'),
             actions: [
+              IconButton(
+                tooltip: 'Macro log',
+                icon: const Icon(Icons.history),
+                onPressed: () => openMacroLog(context),
+              ),
               IconButton(
                 tooltip: 'About macros',
                 icon: const Icon(Icons.info_outline),
@@ -52,10 +59,10 @@ class MacrosScreen extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                       child: Text(
                         macros.isEmpty
-                            ? 'No macros yet. A macro can trigger an '
-                                  'automation app such as MacroDroid, or '
-                                  'switch Curbox focus and blockers for a phase.'
-                            : 'Phases choose their macro in the phase editor.',
+                            ? 'No macros yet. Macros can fire once at the '
+                                  'start or end of a phase.'
+                            : 'Macros can fire once at the start or end of a '
+                                  'phase.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -265,9 +272,19 @@ class _MacroEditorState extends State<_MacroEditor> {
 
   Future<void> _test() async {
     final m = _macro();
+    final settings = AppScope.of(context).settings;
+    void log(String what, String answer) => settings.logMacro(
+      MacroLogEntry(
+        at: DateTime.now(),
+        macro: m.displayName,
+        what: what,
+        answer: answer,
+        phase: 'Test',
+      ),
+    );
     String? answer;
     if (m.kind == MacroKind.broadcast) {
-      await fireMacro(
+      final sent = await fireMacro(
         MacroEvent(
           macro: m,
           event: 'start',
@@ -278,11 +295,13 @@ class _MacroEditorState extends State<_MacroEditor> {
           seconds: 60,
         ),
       );
+      log('Broadcast "${m.macroName}"', sent ? 'Sent' : 'Not sent');
     } else if (m.curboxAction == CurboxAction.focus) {
       answer = await startCurboxFocus(
         m.curboxGroup,
         DateTime.now().add(const Duration(minutes: 1)),
       );
+      log('Focus on with ${m.curboxGroupName} for 1 minute', answer);
     } else {
       // Switch it for 10 seconds, then put it back.
       final r = await setCurboxSwitch(
@@ -291,17 +310,19 @@ class _MacroEditorState extends State<_MacroEditor> {
         enable: m.curboxEnable,
       );
       answer = r.answer;
+      final was = r.was == null ? '' : ' (was ${r.was! ? 'on' : 'off'})';
+      log('${m.curboxSwitchName(m.curboxEnable)} for 10 seconds$was', r.answer);
       if (r.answer == 'OK') {
         final back = r.was ?? !m.curboxEnable;
         if (back != m.curboxEnable) {
-          Future.delayed(
-            const Duration(seconds: 10),
-            () => setCurboxSwitch(
+          Future.delayed(const Duration(seconds: 10), () async {
+            final r = await setCurboxSwitch(
               m.curboxAction,
               target: m.curboxGroup,
               enable: back,
-            ),
-          );
+            );
+            log('Put back: ${m.curboxSwitchName(back)}', r.answer);
+          });
         }
       }
     }
@@ -444,7 +465,7 @@ class _MacroEditorState extends State<_MacroEditor> {
                       labelText: 'Label (optional)',
                       hintText: _macro().copyWith(name: '').displayName,
                       helperText:
-                          'How the macro shows in Pomodice. Empty: '
+                          'Empty: '
                           '"${_macro().copyWith(name: '').displayName}".',
                       helperMaxLines: 2,
                       border: const OutlineInputBorder(),
@@ -452,24 +473,48 @@ class _MacroEditorState extends State<_MacroEditor> {
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => _save(),
                   ),
-                  const SizedBox(height: 8),
-                  Text(_explanation(kind!, action), style: muted),
-                  if (macrosSupported) ...[
+                  if (curbox) ...[
                     const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        icon: const Icon(Icons.play_arrow_outlined),
-                        label: Text(switch (action) {
-                          _ when !curbox => 'Send a test',
-                          CurboxAction.focus => 'Test: 1 minute of focus',
-                          _ => 'Test: switch it for 10 seconds',
-                        }),
-                        onPressed: _valid ? _test : null,
-                      ),
-                    ),
-                    if (_tests > 0)
-                      Text(
+                    Text(_curboxExplanation(action!), style: muted),
+                  ],
+                ],
+                // Test on the left, Delete on the right.
+                if ((ready && macrosSupported) || widget.initial != null) ...[
+                  const SizedBox(height: 16),
+                  // Side by side; the delete button drops below when
+                  // there isn't room.
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (ready && macrosSupported)
+                        TextButton.icon(
+                          icon: const Icon(Icons.play_arrow_outlined),
+                          label: Text(switch (action) {
+                            _ when !curbox => 'Send a test',
+                            CurboxAction.focus => 'Test: 1 minute of focus',
+                            _ => 'Test: switch it for 10 seconds',
+                          }),
+                          onPressed: _valid ? _test : null,
+                        ),
+                      if (widget.initial != null)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            foregroundColor: scheme.error,
+                          ),
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('Delete macro'),
+                          onPressed: () => Navigator.pop(context, (
+                            macro: null,
+                            delete: true,
+                          )),
+                        ),
+                    ],
+                  ),
+                  if (ready && macrosSupported && _tests > 0)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
                         _testResult(curbox, action),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: curbox && _testAnswer != 'OK'
@@ -477,22 +522,7 @@ class _MacroEditorState extends State<_MacroEditor> {
                               : scheme.primary,
                         ),
                       ),
-                  ],
-                ],
-                if (widget.initial != null) ...[
-                  const SizedBox(height: 32),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: scheme.error,
-                      ),
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('Delete macro'),
-                      onPressed: () =>
-                          Navigator.pop(context, (macro: null, delete: true)),
                     ),
-                  ),
                 ],
               ],
             ),
@@ -502,19 +532,15 @@ class _MacroEditorState extends State<_MacroEditor> {
     );
   }
 
-  String _explanation(MacroKind kind, CurboxAction? action) {
-    if (kind == MacroKind.broadcast) {
-      return 'Fires at the moment set in Settings → Macros (phase start or '
-          'end). Stopping the timer counts as the end of the current phase. '
-          'See ⓘ on the Macros page for MacroDroid setup.';
-    }
+  String _curboxExplanation(CurboxAction action) {
     if (action == CurboxAction.focus) {
-      return 'Focus is on during each phase that uses it: on when the phase '
-          'starts, off when it ends, is skipped or the timer stops.';
+      return 'Picked for a phase\'s start, focus is on during the phase: '
+          'off again when it ends, is skipped or the timer stops.';
     }
-    return 'Set when each phase that uses it starts, and put back as it was '
-        'when the phase ends, is skipped or the timer stops. Curbox\'s '
-        'settings delay can hold back a change that loosens a restriction.';
+    return 'Picked for a phase\'s start, it lasts for the phase: put back '
+        'as it was when the phase ends, is skipped or the timer stops. '
+        'Picked for its end, the change stays. Curbox\'s settings delay can '
+        'hold back a change that loosens a restriction.';
   }
 
   String _testResult(bool curbox, CurboxAction? action) {
@@ -547,7 +573,8 @@ class _MacroEditorState extends State<_MacroEditor> {
       return [
         Text(
           'Curbox needs to allow Pomodice first. It asks you on its own '
-          'screen; you can take it back in Curbox → Reducers → Curbox API.',
+          'screen. You can take it back in Curbox, under Reducers, '
+          'Curbox API.',
           style: muted,
         ),
         const SizedBox(height: 8),
@@ -639,138 +666,483 @@ class _MacroEditorState extends State<_MacroEditor> {
   }
 }
 
-/// What macros are, how the timing works, and how to set up MacroDroid.
-Future<void> showMacroInfo(BuildContext context) => showDialog<void>(
-  context: context,
-  builder: (context) {
-    final theme = Theme.of(context);
-    Widget step(String n, String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 24,
-            child: Text(n, style: theme.textTheme.titleSmall),
+/// Every macro call (the last 200): what was asked, for which phase,
+/// and what came back.
+Future<void> openMacroLog(BuildContext context) => Navigator.of(
+  context,
+).push(MaterialPageRoute<void>(builder: (_) => const _MacroLogScreen()));
+
+class _MacroLogScreen extends StatelessWidget {
+  const _MacroLogScreen();
+
+  Future<void> _clear(BuildContext context, AppSettings s) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear the macro log?'),
+        content: const Text('Every entry is removed. Macros are kept.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
           ),
-          Expanded(child: Text(text)),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Clear'),
+          ),
         ],
       ),
     );
-    return AlertDialog(
-      scrollable: true,
-      title: const Text('Macros'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'A phase can fire a macro. Choose when in Settings: at phase '
-            'start or phase end, or Off for none. Each phase picks its '
-            'macro in the phase editor. Phone only.',
-          ),
-          const SizedBox(height: 16),
-          Text('Curbox', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          const Text(
-            'Starts a focus session, or switches a blocker group, grayscale, '
-            'the reel blocker and more, while the phase runs. Switches are '
-            'put back as they were when the phase ends, is skipped or the '
-            'timer stops. Curbox asks once to allow Pomodice.',
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Automation app (MacroDroid)',
-            style: theme.textTheme.titleSmall,
-          ),
-          const SizedBox(height: 8),
-          step(
-            '1',
-            'Add an Automation app macro here with a macro name, e.g. '
-                '"Signal note", and pick it in a phase.',
-          ),
-          step(
-            '2',
-            'In MacroDroid, add a macro with the trigger Connectivity → '
-                'Intent received.',
-          ),
-          step('3', 'Action: paste the text below.'),
-          Material(
-            color: theme.colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(8),
-            child: ListTile(
-              dense: true,
-              title: const SelectableText(
-                macroAction,
-                style: TextStyle(fontFamily: 'monospace'),
+    if (ok == true) s.clearMacroLog();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context).settings;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ListenableBuilder(
+      listenable: s,
+      builder: (context, _) {
+        final log = s.macroLog.reversed.toList();
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Macro log'),
+            actions: [
+              IconButton(
+                tooltip: 'Clear log',
+                icon: const Icon(Icons.delete_sweep_outlined),
+                onPressed: log.isEmpty ? null : () => _clear(context, s),
               ),
-              trailing: IconButton(
-                tooltip: 'Copy',
-                icon: const Icon(Icons.copy),
-                onPressed: () {
-                  Clipboard.setData(const ClipboardData(text: macroAction));
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(const SnackBar(content: Text('Copied')));
-                },
+            ],
+          ),
+          body: SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: contentMaxWidth),
+                child: log.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          'No macro calls yet. Each one shows here: what was '
+                          'asked, for which phase, and what came back.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        itemCount: log.length,
+                        itemBuilder: (context, i) {
+                          final e = log[i];
+                          final when = _logTime(e.at);
+                          final where = [
+                            if (e.timer.isNotEmpty) e.timer,
+                            if (e.phase.isNotEmpty) e.phase,
+                          ].join(' › ');
+                          return ListTile(
+                            leading: Icon(
+                              e.ok
+                                  ? Icons.check_circle_outline
+                                  : e.answer == 'SKIPPED'
+                                  ? Icons.remove_circle_outline
+                                  : Icons.error_outline,
+                              color: e.ok
+                                  ? scheme.primary
+                                  : e.answer == 'SKIPPED'
+                                  ? scheme.onSurfaceVariant
+                                  : scheme.error,
+                            ),
+                            title: Text('${e.macro} · ${e.what}'),
+                            subtitle: Text(
+                              [
+                                when,
+                                where,
+                                e.answer,
+                              ].where((t) => t.isNotEmpty).join(' · '),
+                            ),
+                          );
+                        },
+                      ),
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          step(
-            '4',
-            'Add the extra "macro" with your macro name as its value, so '
-                'only that macro triggers it.',
-          ),
-          step(
-            '5',
-            'Save the extras you need into variables: phase (its name), '
-                'event (start or end), next, timer, round, phase_number, seconds.',
-          ),
-          step('6', 'Add your actions, then use Send a test here to try it.'),
-        ],
-      ),
-      actions: [
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Done'),
-        ),
-      ],
+        );
+      },
     );
-  },
+  }
+}
+
+/// "16:05:09" today, else "2 Dec 16:05:09".
+String _logTime(DateTime t) {
+  final now = DateTime.now();
+  final today = t.year == now.year && t.month == now.month && t.day == now.day;
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return today
+      ? clockTime(t)
+      : '${t.day} ${months[t.month - 1]} ${clockTime(t)}';
+}
+
+/// The parts of the macro guide.
+enum _InfoPart {
+  general('General'),
+  automation('Automation app'),
+  curbox('Curbox');
+
+  const _InfoPart(this.label);
+  final String label;
+}
+
+/// The macro guide: what macros are and how to use them, setting up an
+/// automation app (with MacroDroid), and how Curbox macros work.
+Future<void> showMacroInfo(BuildContext context) => Navigator.of(
+  context,
+).push(MaterialPageRoute<void>(builder: (_) => const _MacroInfoScreen()));
+
+class _MacroInfoScreen extends StatefulWidget {
+  const _MacroInfoScreen();
+
+  @override
+  State<_MacroInfoScreen> createState() => _MacroInfoScreenState();
+}
+
+class _MacroInfoScreenState extends State<_MacroInfoScreen> {
+  _InfoPart _part = _InfoPart.general;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('About Macros')),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: contentMaxWidth),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                DropdownMenu<_InfoPart>(
+                  expandedInsets: EdgeInsets.zero,
+                  requestFocusOnTap: false,
+                  label: const Text('Topic'),
+                  initialSelection: _part,
+                  dropdownMenuEntries: [
+                    for (final p in _InfoPart.values)
+                      DropdownMenuEntry(value: p, label: p.label),
+                  ],
+                  onSelected: (p) {
+                    if (p != null) setState(() => _part = p);
+                  },
+                ),
+                const SizedBox(height: 16),
+                ...switch (_part) {
+                  _InfoPart.general => _general(context),
+                  _InfoPart.automation => _automation(context),
+                  _InfoPart.curbox => _curbox(context),
+                },
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Widget _heading(BuildContext context, String text) => Padding(
+  padding: const EdgeInsets.only(top: 16, bottom: 4),
+  child: Text(text, style: Theme.of(context).textTheme.titleSmall),
 );
 
-/// Lets a phase pick a macro, on its own page like the sound and
-/// vibration pickers. Returns a record whose value is the chosen id, or
-/// null for None; a null record means closed without saving.
-Future<({String? value})?> pickMacro(
-  BuildContext context, {
-  String? selected,
-}) => Navigator.of(context).push<({String? value})>(
-  MaterialPageRoute(builder: (_) => _MacroPicker(selected: selected)),
+Widget _para(String text) =>
+    Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(text));
+
+/// A numbered or bulleted line.
+Widget _item(BuildContext context, String mark, String text) => Padding(
+  padding: const EdgeInsets.only(bottom: 8),
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SizedBox(
+        width: 24,
+        child: Text(mark, style: Theme.of(context).textTheme.titleSmall),
+      ),
+      Expanded(child: Text(text)),
+    ],
+  ),
 );
+
+List<Widget> _general(BuildContext context) => [
+  _para(
+    'A macro is an action Pomodice runs when a phase starts or ends: '
+    'turning Curbox focus on, switching grayscale, or triggering an '
+    'automation app such as MacroDroid, which can do almost anything on '
+    'your phone.',
+  ),
+  _heading(context, 'Using them'),
+  _item(
+    context,
+    '1',
+    'Create your macros in the Macros settings. Each has a type, its '
+        'settings and an optional label.',
+  ),
+  _item(
+    context,
+    '2',
+    'In a phase\'s editor, pick the number of macros that should fire at '
+        'the start or end of the phase.',
+  ),
+  _item(
+    context,
+    '3',
+    'They fire as the timer runs. Skipping a phase or stopping the timer '
+        'counts as the end of the phase.',
+  ),
+  _heading(context, 'Tips'),
+  _item(
+    context,
+    '•',
+    'For something that should only last a phase, pair two macros: one '
+        'that turns it on at the start, one that turns it off at the end '
+        '(e.g. "Focus mode on" and "Focus mode off" in MacroDroid).',
+  ),
+  _item(
+    context,
+    '•',
+    'Curbox macros at a phase\'s start undo themselves when it ends, so '
+        'they need no partner.',
+  ),
+  _item(
+    context,
+    '•',
+    'A one-off action, like sending yourself a note, needs only one macro.',
+  ),
+  _item(
+    context,
+    '•',
+    'Tap the test button in the macro editor to try out a macro. The log '
+        'on the Macros page lists every macro that fired and whether it '
+        'worked.',
+  ),
+  _item(
+    context,
+    '•',
+    'Automation app macros pass along data about the phase: whether it is '
+        'starting or ending, its name, the next phase, the timer, the round '
+        'and the phase\'s length. Your automation app can use them, e.g. in '
+        'a notification.',
+  ),
+  _item(
+    context,
+    '•',
+    'Macros only run on the phone. Automation app macros that tap on the '
+        'screen need it unlocked.',
+  ),
+];
+
+List<Widget> _automation(BuildContext context) {
+  final theme = Theme.of(context);
+  Widget code(String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Material(
+      color: theme.colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(8),
+      child: ListTile(
+        dense: true,
+        title: SelectableText(
+          text,
+          style: const TextStyle(fontFamily: 'monospace'),
+        ),
+        trailing: IconButton(
+          tooltip: 'Copy',
+          icon: const Icon(Icons.copy),
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: text));
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('Copied')));
+          },
+        ),
+      ),
+    ),
+  );
+  return [
+    _heading(context, 'Intro'),
+    _para(
+      'Automation apps (MacroDroid, Tasker, Easer, etc.) run actions on your '
+      'phone when something happens. An Automation app macro lets a phase '
+      'trigger one of them.',
+    ),
+    _heading(context, 'Usage'),
+    _para(
+      'The macro sends an Android broadcast that your automation app listens '
+      'for. Every macro uses the same action:',
+    ),
+    code(macroAction),
+    _para(
+      'Its extras tell your app which macro it is and about the phase. All '
+      'are text:',
+    ),
+    _item(context, '•', 'macro: the macro name you gave it in Pomodice'),
+    _item(context, '•', 'event: start or end'),
+    _item(
+      context,
+      '•',
+      'phase and next: this phase\'s name and the next one\'s',
+    ),
+    _item(
+      context,
+      '•',
+      'timer, round, phase_number, and seconds (the phase\'s length, at the '
+          'start)',
+    ),
+    _para(
+      'To use an extra in MacroDroid, give it the value * in the trigger and '
+      'save it into a variable. Actions can then use it, e.g. {lv=phase} in '
+      'a notification\'s text.',
+    ),
+    _heading(context, 'Example: Do Not Disturb for each focus phase'),
+    _item(
+      context,
+      '1',
+      'In Pomodice, add two Automation app macros, named "Focus mode on" '
+          'and "Focus mode off".',
+    ),
+    _item(
+      context,
+      '2',
+      'In MacroDroid, add a macro with the trigger Intent received (under '
+          'Connectivity), using the action above.',
+    ),
+    _item(
+      context,
+      '3',
+      'In the trigger, add the extra "macro" with the value "Focus mode on", '
+          'so only that macro triggers it.',
+    ),
+    _item(
+      context,
+      '4',
+      'Add the action that turns Do Not Disturb on, and save.',
+    ),
+    _item(
+      context,
+      '5',
+      'Do the same for "Focus mode off", with an action that turns Do Not '
+          'Disturb off.',
+    ),
+    _item(
+      context,
+      '6',
+      'In your focus phase, pick "Focus mode on" at the start and "Focus '
+          'mode off" at the end. Then tap the test button in each macro\'s '
+          'editor.',
+    ),
+  ];
+}
+
+List<Widget> _curbox(BuildContext context) => [
+  _heading(context, 'Intro'),
+  _para(
+    'Curbox macros talk to Curbox directly, through its own API: no '
+    'automation app needed. Curbox asks once to allow Pomodice. You can '
+    'take that back in Curbox, under Reducers, Curbox API.',
+  ),
+  _para(
+    'A Curbox macro can start a focus session with one of your focus '
+    'groups, or switch one of Curbox\'s blockers on or off: an app blocker, '
+    'grayscale or keyword group, the keyword or reel blocker, the reel '
+    'counter, the UI hider, or Do Not Disturb. The presented groups are '
+    'directly from Curbox.',
+  ),
+  _heading(context, 'Usage'),
+  _item(
+    context,
+    '•',
+    'At the start of a phase, it lasts for the phase. Focus runs until the '
+        'phase ends, moving with pauses. A switch is put back as it was when '
+        'the phase ends, is skipped or the timer stops. A focus session you '
+        'started yourself with another group is left alone.',
+  ),
+  _item(
+    context,
+    '•',
+    'At the end of a phase, it is a one-off change that stays, e.g. turning '
+        'grayscale off for good. Focus sessions can only go at the start.',
+  ),
+  _heading(context, 'Good to know'),
+  _item(
+    context,
+    '•',
+    'Curbox\'s settings delay can hold back changes that loosen a '
+        'restriction, like turning a blocker off. Stricter ones apply at '
+        'once.',
+  ),
+  _item(
+    context,
+    '•',
+    'If Android closes Pomodice during a phase, a switch may not be put '
+        'back. Focus still ends on time.',
+  ),
+];
+
+/// Lets a phase pick its macros for the start or the end, on their own
+/// page like the sound and vibration pickers. Returns the chosen ids (in
+/// the macros' order), or null when closed without saving.
+Future<List<String>?> pickMacros(
+  BuildContext context, {
+  required List<String> selected,
+  required bool atEnd,
+}) => Navigator.of(context).push<List<String>>(
+  MaterialPageRoute(
+    builder: (_) => _MacroPicker(selected: selected, atEnd: atEnd),
+  ),
+);
+
+/// Whether [m] can fire at a phase's end: focus sessions need the phase.
+bool _fitsEnd(Macro m) =>
+    !(m.kind == MacroKind.curbox && m.curboxAction == CurboxAction.focus);
 
 class _MacroPicker extends StatefulWidget {
-  const _MacroPicker({this.selected});
+  const _MacroPicker({required this.selected, required this.atEnd});
 
-  final String? selected;
+  final List<String> selected;
+  final bool atEnd;
 
   @override
   State<_MacroPicker> createState() => _MacroPickerState();
 }
 
 class _MacroPickerState extends State<_MacroPicker> {
-  /// Null = None.
-  late String? _selected = widget.selected;
+  late final Set<String> _selected = {...widget.selected};
 
-  void _choose(String? id) {
-    if (id != _selected) HapticFeedback.selectionClick();
-    setState(() => _selected = id);
+  void _toggle(String id) {
+    HapticFeedback.selectionClick();
+    setState(
+      () => _selected.contains(id) ? _selected.remove(id) : _selected.add(id),
+    );
   }
 
   Future<void> _add() async {
     final m = await editMacro(context, null);
-    if (m != null && mounted) _choose(m.id);
+    if (m != null && mounted && (!widget.atEnd || _fitsEnd(m))) {
+      setState(() => _selected.add(m.id));
+    }
   }
 
   @override
@@ -781,18 +1153,21 @@ class _MacroPickerState extends State<_MacroPicker> {
       listenable: s,
       builder: (context, _) {
         final macros = s.macros;
-        // A deleted choice falls back to None.
-        if (_selected != null && s.macroById(_selected) == null) {
-          _selected = null;
-        }
+        // Deleted ones drop out.
+        _selected.removeWhere((id) => s.macroById(id) == null);
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Macro'),
+            title: Text(
+              widget.atEnd ? 'Macros at the end' : 'Macros at the start',
+            ),
             actions: [
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: FilledButton(
-                  onPressed: () => Navigator.pop(context, (value: _selected)),
+                  onPressed: () => Navigator.pop(context, [
+                    for (final m in macros)
+                      if (_selected.contains(m.id)) m.id,
+                  ]),
                   child: const Text('Save'),
                 ),
               ),
@@ -818,24 +1193,18 @@ class _MacroPickerState extends State<_MacroPicker> {
                         macros.isEmpty
                             ? 'No macros yet. Add one to trigger an '
                                   'automation app, or to switch Curbox focus '
-                                  'and blockers for this phase.'
-                            : 'Automation macros fire at the moment set in '
-                                  'Settings (phase start or end); Curbox macros '
-                                  'last the whole phase.',
+                                  'and blockers.'
+                            : widget.atEnd
+                            ? 'Fired when the phase ends, is skipped or the '
+                                  'timer stops.'
+                            : 'Fired when the phase starts. Curbox macros '
+                                  'last until it ends.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
-                    _option(context, null, 'None'),
-                    for (final m in macros)
-                      _option(
-                        context,
-                        m.id,
-                        m.displayName,
-                        subtitle: m.summary,
-                        onEdit: () => editMacro(context, m),
-                      ),
+                    for (final m in macros) _row(context, m),
                   ],
                 ),
               ),
@@ -846,35 +1215,30 @@ class _MacroPickerState extends State<_MacroPicker> {
     );
   }
 
-  /// Same row as the sound and vibration pickers, with an edit button.
-  Widget _option(
-    BuildContext context,
-    String? id,
-    String title, {
-    String? subtitle,
-    VoidCallback? onEdit,
-  }) {
+  Widget _row(BuildContext context, Macro m) {
     final theme = Theme.of(context);
-    final selected = id == _selected;
+    final allowed = !widget.atEnd || _fitsEnd(m);
+    final on = allowed && _selected.contains(m.id);
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      enabled: allowed,
       leading: Icon(
-        selected ? Icons.radio_button_checked : Icons.radio_button_off,
-        color: selected
+        on ? Icons.check_box : Icons.check_box_outline_blank,
+        color: on
             ? theme.colorScheme.primary
             : theme.colorScheme.onSurfaceVariant,
       ),
-      title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle),
-      trailing: onEdit == null
-          ? null
-          : IconButton(
-              tooltip: 'Edit $title',
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: onEdit,
-            ),
-      selected: selected,
-      onTap: () => _choose(id),
+      title: Text(m.displayName),
+      subtitle: Text(
+        allowed ? m.summary : 'Focus sessions can only start with a phase',
+      ),
+      trailing: IconButton(
+        tooltip: 'Edit ${m.displayName}',
+        icon: const Icon(Icons.edit_outlined),
+        onPressed: () => editMacro(context, m),
+      ),
+      selected: on,
+      onTap: () => _toggle(m.id),
     );
   }
 }

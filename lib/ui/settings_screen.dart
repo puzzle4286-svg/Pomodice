@@ -230,51 +230,6 @@ class SettingsScreen extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  const Expanded(child: SettingsSubheading('Macros')),
-                  IconButton(
-                    tooltip: 'About macros',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.info_outline),
-                    onPressed: () => showMacroInfo(context),
-                  ),
-                ],
-              ),
-              if (!isMobilePlatform)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'Macros have no effect on desktop. Your choice is kept '
-                    'for phones.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              _TimingChoice(
-                value: s.macroTiming,
-                onChanged: (v) => s.macroTiming = v,
-              ),
-              const SizedBox(height: 8),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                enabled: s.macroTiming != AlertTiming.off,
-                leading: const Icon(Icons.bolt_outlined),
-                title: const Text('Macros'),
-                subtitle: Text(
-                  '${switch (s.macros.length) {
-                    0 => 'None yet',
-                    1 => '1 macro',
-                    final n => '$n macros',
-                  }} · phases choose their own',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(
-                  context,
-                ).push(MaterialPageRoute(builder: (_) => const MacrosScreen())),
-              ),
-              const SizedBox(height: 16),
               const SettingsSubheading('Notifications'),
               const SizedBox(height: 8),
               SegmentedButton<NotificationMode>(
@@ -308,20 +263,17 @@ class SettingsScreen extends StatelessWidget {
                 switch (notifications) {
                   NotificationMode.off =>
                     isMobilePlatform
-                        ? 'Android still keeps a small, collapsed notice while '
-                              'a timer runs; it is what keeps the timer going '
-                              'in the background.'
+                        ? 'A small notice stays while a timer runs; it keeps '
+                              'the timer going.'
                         : 'No notifications.',
                   NotificationMode.phase =>
                     isMobilePlatform
-                        ? 'Pops up each time a new phase starts while Pomodice '
-                              'is in the background.'
-                        : 'Shows a notification each time a new phase starts '
-                              'while Pomodice isn\'t the front window. Progress '
-                              '(a live countdown) is phone only.',
+                        ? 'Pops up when a phase starts and Pomodice is in the '
+                              'background.'
+                        : 'Pops up when a phase starts and Pomodice isn\'t in '
+                              'front. Progress is phone only.',
                   NotificationMode.progress =>
-                    'Always shows the current phase, its countdown and '
-                        'a progress bar.',
+                    'Shows the current phase with a live countdown.',
                 },
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -331,13 +283,42 @@ class SettingsScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Notifications are still under development and may not '
-                    'always show up as expected.',
+                    'Still in development; may not always show up.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
+              const SizedBox(height: 16),
+              const SettingsSubheading('Macros'),
+              const SizedBox(height: 8),
+              if (!isMobilePlatform)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Macros have no effect on desktop. Your choice is kept '
+                    'for phones.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.bolt_outlined),
+                title: const Text('Macros'),
+                subtitle: Text(
+                  '${switch (s.macros.length) {
+                    0 => 'None yet',
+                    1 => '1 macro',
+                    final n => '$n macros',
+                  }} · phases choose their own',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(
+                  context,
+                ).push(MaterialPageRoute(builder: (_) => const MacrosScreen())),
+              ),
               const SizedBox(height: 24),
               const BackupSection(),
               if (isMobilePlatform) ...[
@@ -348,7 +329,6 @@ class SettingsScreen extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.verified_user_outlined),
                   title: const Text('Permissions'),
-                  subtitle: const Text('What Pomodice needs and why'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(

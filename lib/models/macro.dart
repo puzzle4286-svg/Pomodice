@@ -155,6 +155,11 @@ class Macro {
     curboxEnable: curboxEnable,
   );
 
+  /// A switch with its state: "Gray on", "Reel blocker off".
+  String curboxSwitchName(bool enable) =>
+      '${curboxAction.needsTarget ? curboxGroupName : curboxAction.label} '
+      '${enable ? 'on' : 'off'}';
+
   /// The label, or what it does: "Curbox focus", "Reel blocker on",
   /// "Social apps off"…
   String get displayName {
@@ -217,6 +222,57 @@ class Macro {
 
   static String newId() =>
       'm${DateTime.now().microsecondsSinceEpoch}${Random().nextInt(1 << 16)}';
+}
+
+/// One macro call, for the log in Settings → Macros: what was asked and
+/// what came back.
+class MacroLogEntry {
+  const MacroLogEntry({
+    required this.at,
+    required this.macro,
+    required this.what,
+    required this.answer,
+    this.phase = '',
+    this.timer = '',
+  });
+
+  final DateTime at;
+
+  /// The macro's display name.
+  final String macro;
+
+  /// What was asked: "Broadcast at phase start", "Gray on"…
+  final String what;
+
+  /// What came back: Sent, OK, SKIPPED, DENIED, FAILED, UNAVAILABLE…
+  final String answer;
+
+  /// The phase and timer it was for; "Test" for a test from the editor.
+  final String phase;
+  final String timer;
+
+  bool get ok => answer == 'OK' || answer == 'Sent';
+
+  Map<String, dynamic> toJson() => {
+    'at': at.millisecondsSinceEpoch,
+    'macro': macro,
+    'what': what,
+    'answer': answer,
+    if (phase.isNotEmpty) 'phase': phase,
+    if (timer.isNotEmpty) 'timer': timer,
+  };
+
+  static MacroLogEntry? fromJson(Object? j) {
+    if (j is! Map || j['at'] is! int) return null;
+    return MacroLogEntry(
+      at: DateTime.fromMillisecondsSinceEpoch(j['at'] as int),
+      macro: j['macro'] as String? ?? '',
+      what: j['what'] as String? ?? '',
+      answer: j['answer'] as String? ?? '',
+      phase: j['phase'] as String? ?? '',
+      timer: j['timer'] as String? ?? '',
+    );
+  }
 }
 
 /// The broadcast action every macro is sent with. Fixed, so it is the
