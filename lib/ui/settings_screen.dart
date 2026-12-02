@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/app.dart';
+import '../util/app_version.dart';
 import '../app/settings.dart';
 import '../app/theme/house_theme.dart';
 import 'backup_section.dart';
@@ -344,7 +345,8 @@ class SettingsScreen extends StatelessWidget {
                 leading: Icon(Icons.info_outline),
                 title: Text('Pomodice'),
                 subtitle: Text(
-                  'Version 0.2.0\nAll data is stored only on this device.',
+                  'Version $appVersion\nAll data is stored only on this '
+                  'device.',
                 ),
                 isThreeLine: true,
               ),
