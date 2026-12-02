@@ -9,6 +9,7 @@ import 'backup_section.dart';
 import 'expandable_wrap.dart';
 import 'home_screen.dart' show contentMaxWidth;
 import 'layout.dart';
+import 'macros_section.dart';
 import 'permissions_screen.dart';
 import 'sound_picker_screen.dart';
 
@@ -227,6 +228,51 @@ class SettingsScreen extends StatelessWidget {
                     s.alertVibration = chosen;
                   }
                 },
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  const Expanded(child: SettingsSubheading('Macros')),
+                  IconButton(
+                    tooltip: 'About macros',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.info_outline),
+                    onPressed: () => showMacroInfo(context),
+                  ),
+                ],
+              ),
+              if (!isMobilePlatform)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Macros have no effect on desktop. Your choice is kept '
+                    'for phones.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              _TimingChoice(
+                value: s.macroTiming,
+                onChanged: (v) => s.macroTiming = v,
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                enabled: s.macroTiming != AlertTiming.off,
+                leading: const Icon(Icons.bolt_outlined),
+                title: const Text('Macros'),
+                subtitle: Text(
+                  '${switch (s.macros.length) {
+                    0 => 'None yet',
+                    1 => '1 macro',
+                    final n => '$n macros',
+                  }} · phases choose their own',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(
+                  context,
+                ).push(MaterialPageRoute(builder: (_) => const MacrosScreen())),
               ),
               const SizedBox(height: 16),
               const SettingsSubheading('Notifications'),

@@ -11,6 +11,7 @@ import '../app/settings.dart';
 import 'dice_editor.dart';
 import 'expandable_wrap.dart';
 import 'layout.dart';
+import 'macros_section.dart';
 import 'sound_picker_screen.dart';
 import 'home_screen.dart' show contentMaxWidth, phaseIcon;
 
@@ -53,6 +54,9 @@ class _PhaseSheetState extends State<_PhaseSheet> {
 
   /// Null = the global vibration from Settings.
   late String? _vibration = widget.initial?.vibration;
+
+  /// Null = no macro.
+  late String? _macro = widget.initial?.macro;
 
   // Fixed draft.
   late final int _fixedStart = switch (widget.initial) {
@@ -123,6 +127,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
             label: label,
             sound: _sound,
             vibration: _vibration,
+            macro: _macro,
             seconds: s,
           ),
           null,
@@ -136,6 +141,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
             label: label,
             sound: _sound,
             vibration: _vibration,
+            macro: _macro,
             dice: _randomDice,
             unit: _unit,
           ),
@@ -151,6 +157,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
               label: label,
               sound: _sound,
               vibration: _vibration,
+              macro: _macro,
               random: true,
               dice: _mulDice,
               factor: _factorValue ?? 2,
@@ -165,6 +172,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
             label: label,
             sound: _sound,
             vibration: _vibration,
+            macro: _macro,
             random: false,
             factor: f,
             dice: _mulDice,
@@ -254,6 +262,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
       const SizedBox(height: 24),
       _soundTile(theme),
       _vibrationTile(),
+      _macroTile(),
       if (editing) ...[
         const SizedBox(height: 24),
         TextButton.icon(
@@ -370,6 +379,32 @@ class _PhaseSheetState extends State<_PhaseSheet> {
           title: title,
         );
         if (r != null) setState(() => _vibration = r.value);
+      },
+    );
+  }
+
+  /// The phase's macro, fired at the moment set in Settings.
+  Widget _macroTile() {
+    final settings = AppScope.of(context).settings;
+    // A deleted macro shows (and saves) as None.
+    final own = settings.macroById(_macro);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.bolt_outlined),
+      title: Text(switch (settings.macroTiming) {
+        AlertTiming.end => 'Macro at the end',
+        _ => 'Macro at the start',
+      }),
+      subtitle: Text(
+        (own == null ? 'None' : '${own.displayName} · ${own.summary}') +
+            (settings.macroTiming == AlertTiming.off
+                ? '\nMacros are off in Settings'
+                : ''),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () async {
+        final r = await pickMacro(context, selected: own?.id);
+        if (r != null) setState(() => _macro = r.value);
       },
     );
   }

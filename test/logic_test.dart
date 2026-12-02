@@ -61,7 +61,13 @@ void main() {
       name: 'Test',
       loop: false,
       phases: [
-        FixedPhase(label: 'A', sound: 'gong', vibration: 'long', seconds: 90),
+        FixedPhase(
+          label: 'A',
+          sound: 'gong',
+          vibration: 'long',
+          macro: 'm1',
+          seconds: 90,
+        ),
         RandomPhase(
           dice: DiceExpr(
             terms: [DiceTerm(count: 3, min: 2, max: 8)],
@@ -78,6 +84,8 @@ void main() {
     expect(back.phases[1].sound, isNull);
     expect(back.phases[0].vibration, 'long');
     expect(back.phases[1].vibration, isNull);
+    expect(back.phases[0].macro, 'm1');
+    expect(back.phases[1].macro, isNull);
   });
 
   group('TimerRun', () {

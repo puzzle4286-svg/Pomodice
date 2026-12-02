@@ -19,6 +19,11 @@ android {
     namespace = "com.brucewayne.pomodice"
     // 37: flutter_local_notifications (desktop notifications) needs it.
     compileSdk = 37
+
+    // Curbox's API (src/main/aidl/neth/iecal/curbox/api), for Curbox macros.
+    buildFeatures {
+        aidl = true
+    }
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

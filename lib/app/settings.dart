@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/sound_files.dart';
+import '../models/macro.dart';
 import '../models/preset.dart';
 import '../models/sound.dart';
 import '../platform/window.dart';
@@ -61,6 +62,11 @@ class AppSettings extends ChangeNotifier {
       NotificationMode.phase,
     );
     _soundTiming = _readTiming(_prefs);
+    _macroTiming = _byName(
+      AlertTiming.values,
+      _prefs.getString('macroTiming'),
+      AlertTiming.start,
+    );
     _vibrateTiming = _readVibrateTiming(_prefs);
     // The global default is never None (that is per phase only).
     _customSounds = [
@@ -78,6 +84,9 @@ class AppSettings extends ChangeNotifier {
     _customVibrations = [
       for (final j in _jsonList(_prefs.getString('customVibrations')))
         ?CustomVibration.fromJson(j),
+    ];
+    _macros = [
+      for (final j in _jsonList(_prefs.getString('macros'))) ?Macro.fromJson(j),
     ];
     final savedVibration = _prefs.getString('alertVibration');
     _alertVibration = vibrations.any((o) => o.id == savedVibration)
@@ -119,6 +128,8 @@ class AppSettings extends ChangeNotifier {
     'customVibrations',
     'soundOrder',
     'vibrationOrder',
+    'macroTiming',
+    'macros',
   ];
 
   /// Settings as they are stored, for a backup.
@@ -174,10 +185,61 @@ class AppSettings extends ChangeNotifier {
   late NotificationMode _notifications;
   late AlertTiming _soundTiming;
   late AlertTiming _vibrateTiming;
+  late AlertTiming _macroTiming;
+
+  /// When phases fire their macro (Off turns every macro off).
+  AlertTiming get macroTiming => _macroTiming;
+
+  set macroTiming(AlertTiming v) {
+    _macroTiming = v;
+    _prefs.setString('macroTiming', v.name);
+    notifyListeners();
+  }
+
   late String _alertSound;
   late String _alertVibration;
   late List<CustomSound> _customSounds;
   late List<CustomVibration> _customVibrations;
+  late List<Macro> _macros;
+
+  /// Macros phases can fire, in the order they were added.
+  List<Macro> get macros => List.unmodifiable(_macros);
+
+  /// The macro with [id]; null if there is none (or it was deleted).
+  Macro? macroById(String? id) {
+    for (final m in _macros) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
+
+  void _saveMacros() => _prefs.setString(
+    'macros',
+    jsonEncode([for (final m in _macros) m.toJson()]),
+  );
+
+  Macro addMacro(Macro m) {
+    _macros = [..._macros, m];
+    _saveMacros();
+    notifyListeners();
+    return m;
+  }
+
+  void updateMacro(Macro macro) {
+    _macros = [for (final m in _macros) m.id == macro.id ? macro : m];
+    _saveMacros();
+    notifyListeners();
+  }
+
+  /// Removes a macro; phases that used it fire nothing.
+  void deleteMacro(String id) {
+    _macros = [
+      for (final m in _macros)
+        if (m.id != id) m,
+    ];
+    _saveMacros();
+    notifyListeners();
+  }
 
   /// Ids in the user's order. Missing ones are appended in their own order.
   late List<String> _soundOrder;

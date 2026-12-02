@@ -61,6 +61,7 @@ object PomodiceEngine {
     private fun register(app: Context, engine: FlutterEngine) {
         val messenger = engine.dartExecutor.binaryMessenger
         AppIcon.register(app, messenger)
+        CurboxFocus.register(app, messenger)
         widgetChannel = MethodChannel(messenger, "pomodice/widget").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -133,6 +134,18 @@ object PomodiceEngine {
                         // Android can refuse to start it from the background.
                         result.error("service", e.message, null)
                     }
+                }
+                // A macro: a broadcast for automation apps (MacroDroid's
+                // "Intent received" trigger and the like). Implicit, so any
+                // app can listen; they register for it at runtime.
+                "sendMacro" -> {
+                    val intent = Intent(call.argument<String>("action") ?: "").apply {
+                        addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                        call.argument<Map<String, String>>("extras")?.forEach { (k, v) -> putExtra(k, v) }
+                    }
+                    app.sendBroadcast(intent)
+                    android.util.Log.i("Pomodice", "Macro sent: ${intent.action} ${intent.extras?.getString("macro")} ${intent.extras?.getString("event")} ${intent.extras?.getString("phase")}")
+                    result.success(null)
                 }
                 "stopRun" -> {
                     timerRunning = false

@@ -185,7 +185,7 @@ enum AlertVibration {
 
 /// One step of a preset. [label] is optional ("Focus", "Break").
 sealed class Phase {
-  const Phase({this.label = '', this.sound, this.vibration});
+  const Phase({this.label = '', this.sound, this.vibration, this.macro});
 
   final String label;
 
@@ -198,6 +198,10 @@ sealed class Phase {
   /// [AlertVibration] name or a recorded one's id. Null, or an id that no
   /// longer exists, uses the global one.
   final String? vibration;
+
+  /// Id of the macro this phase fires (see models/macro.dart); null or a
+  /// deleted id fires none.
+  final String? macro;
   PhaseKind get kind;
 
   Map<String, dynamic> toJson();
@@ -207,17 +211,20 @@ sealed class Phase {
     'label': label,
     'sound': ?sound,
     'vibration': ?vibration,
+    'macro': ?macro,
   };
 
   static Phase fromJson(Map<String, dynamic> j) {
     final label = j['label'] as String? ?? '';
     final sound = j['sound'] as String?;
     final vibration = j['vibration'] as String?;
+    final macro = j['macro'] as String?;
     return switch (j['kind']) {
       'random' => RandomPhase(
         label: label,
         sound: sound,
         vibration: vibration,
+        macro: macro,
         dice: DiceExpr.fromJson(Map<String, dynamic>.from(j['dice'] as Map)),
         unit: TimeUnit.byName(j['unit'] as String?),
       ),
@@ -225,6 +232,7 @@ sealed class Phase {
         label: label,
         sound: sound,
         vibration: vibration,
+        macro: macro,
         random: j['random'] as bool? ?? false,
         factor: (j['factor'] as num?)?.toDouble() ?? 2,
         dice: j['dice'] == null
@@ -235,6 +243,7 @@ sealed class Phase {
         label: label,
         sound: sound,
         vibration: vibration,
+        macro: macro,
         seconds: (j['seconds'] as num?)?.toInt() ?? 300,
       ),
     };
@@ -247,6 +256,7 @@ class FixedPhase extends Phase {
     super.label,
     super.sound,
     super.vibration,
+    super.macro,
     this.seconds = 300,
   });
 
@@ -269,6 +279,7 @@ class RandomPhase extends Phase {
     super.label,
     super.sound,
     super.vibration,
+    super.macro,
     this.dice = const DiceExpr(),
     this.unit = TimeUnit.minutes,
   });
@@ -295,6 +306,7 @@ class MultiplyPhase extends Phase {
     super.label,
     super.sound,
     super.vibration,
+    super.macro,
     this.random = false,
     this.factor = 2,
     this.dice = const DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 12)]),

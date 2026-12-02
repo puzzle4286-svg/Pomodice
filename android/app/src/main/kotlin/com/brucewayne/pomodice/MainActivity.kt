@@ -43,6 +43,10 @@ class MainActivity : FlutterActivity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         awaitingResult = false
+        if (requestCode == CurboxFocus.REQUEST_ACCESS) {
+            CurboxFocus.onAccessResult(applicationContext, resultCode)
+            return
+        }
         super.onActivityResult(requestCode, resultCode, data)
     }
 

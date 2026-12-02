@@ -499,10 +499,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.textContaining('Double · phases'), findsOneWidget);
-    await tester.drag(
-      find.byType(Scrollable).first,
-      const Offset(0, -300),
-    ); // well into view, not at the bottom edge
+    await tester.ensureVisible(find.text('Default vibration'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Default vibration'));
     await tester.pumpAndSettle();
@@ -619,7 +616,7 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await tester.ensureVisible(find.text('Default vibration'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Default vibration'));
     await tester.pumpAndSettle();
