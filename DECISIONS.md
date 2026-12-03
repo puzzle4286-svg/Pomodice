@@ -196,3 +196,16 @@ The timer shows only where you are now, the same way for one-time, multi-round a
 ## Curfinity (2026-12-03)
 
 Endless is drawn with Curfinity, the app's own symbol, traced from the user's drawing (turned so its gap is on top) into assets/curfinity.svg and a small font (assets/fonts/Curfinity.ttf: U+E000 as a centred icon, U+221E for text; tool/curfinity_*.py rebuild it). `curfinitySpan` swaps ∞ in app text. Notifications and the home-screen widget show no endless symbol.
+
+## Cross-device backups and new defaults (2026-12-03)
+
+- **Defaults:** a fresh install starts with Showcase Timer and Study Timer (the user's own setup), without macros, since those belong to one device.
+- **Timer icon** shows Curfinity when the timer or any group inside it is endless; an endless group's chip reads "∞" (no ×).
+- **Restore across devices** recreates what it can: macros of this device's kinds that the backup lacks are kept, and so are their links on the phase at the same place in a timer with the same id. Always on top stays as it is when the backup has none (phones never set it). Macros of the other device's kinds are hidden on this one (kept in data and backups).
+- **Desktop sound import** lists the audio extensions itself (with capitals, plus FLAC, M4A, Opus, AIFF): the Linux portal filters by case-sensitive name and the plugin's audio list was short.
+
+## Cleaner widgets (2026-12-03)
+
+The home-screen widgets show what matters while running: the group's name above the phase (as in the app), the time, the round in normal text, then "Phase x of y" in grey. What was rolled is left to the app. The small widget folds the group into its round line ("Round 2 · Focus") and has smaller buttons so nothing clips. Debug builds have `WidgetPreviewActivity`, which draws the real widget views at 2 x 1, 2 x 2, 3 x 2 and 4 x 2 for checking over adb (`adb shell am start -n io.github.puzzle4286svg.pomodice.dev/com.brucewayne.pomodice.WidgetPreviewActivity`); `--ez host true` adds one real, tappable widget (after `adb shell appwidget grantbind --package io.github.puzzle4286svg.pomodice.dev`) and `--ez forget true` makes its timer missing.
+
+Choosing a new timer for a widget whose timer was deleted left the Start button hidden and the whole widget still opening the picker: launchers reapply new views onto the old ones when the layout is unchanged, so every state now sets what the missing-timer state changes.

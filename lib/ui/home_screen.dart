@@ -336,8 +336,11 @@ class PresetCard extends StatelessWidget {
         formatRunRange(ranges.low, ranges.high, endless: ranges.endless),
     ].join(' · ');
 
+    // Curfinity when the timer or any of its groups is endless.
+    final rounds = preset.endless ? 0 : preset.repeat;
     final repeatText = switch (preset.repeat) {
       0 => 'Endless',
+      _ when rounds == 0 => 'Has an endless group',
       1 => 'Runs once',
       final n => 'Runs $n times',
     };
@@ -364,7 +367,7 @@ class PresetCard extends StatelessWidget {
                       label: repeatText,
                       excludeSemantics: true,
                       child: Icon(
-                        roundsIcon(preset.repeat),
+                        roundsIcon(rounds),
                         color: color,
                         size: 22,
                         shadows: Neon.textGlow(context, color),
@@ -446,7 +449,7 @@ class PhaseChip extends StatelessWidget {
     final (icon, summary) = switch (step) {
       PhaseGroup(:final repeat) => (
         roundsIcon(repeat == 1 ? 2 : repeat),
-        repeat == 0 ? '× ∞' : '× $repeat',
+        repeat == 0 ? '∞' : '× $repeat',
       ),
       final Phase p => (phaseIcon(p.kind), phaseSummary(p)),
     };

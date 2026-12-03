@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pomodice/app/settings.dart';
 import 'package:pomodice/data/backup.dart';
 import 'package:pomodice/data/preset_store.dart';
+import 'package:pomodice/models/macro.dart';
+import 'package:pomodice/models/preset.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -76,6 +78,72 @@ void main() {
     expect(
       backupFileName(DateTime(2026, 3, 4)),
       'pomodice-backup-2026-03-04.json',
+    );
+  });
+
+  test('a phone backup restored on a computer keeps its own macros', () async {
+    // The phone: one automation macro on the Action phase.
+    SharedPreferences.setMockInitialValues({});
+    final phonePrefs = await SharedPreferences.getInstance();
+    final phone = AppSettings(phonePrefs)
+      ..addMacro(const Macro(id: 'phone', macroName: 'Focus on'));
+    const action = FixedPhase(label: 'Action', startMacros: ['phone']);
+    const timer = Preset(id: 't', name: 'Study', steps: [action]);
+    final bytes = BackupData(
+      createdAt: DateTime(2026, 12, 3),
+      presets: const [timer],
+      settings: phone.toBackup(),
+    ).encode();
+
+    // The computer: a Command macro on the same timer, kept on top.
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final pc = AppSettings(prefs)
+      ..addMacro(
+        const Macro(id: 'dnd', kind: MacroKind.command, command: 'true'),
+      )
+      ..alwaysOnTop = true;
+    final current = [
+      timer.copyWith(
+        steps: const [
+          PhaseGroup(
+            steps: [
+              FixedPhase(label: 'Action', endMacros: ['dnd']),
+            ],
+          ),
+        ],
+      ),
+    ];
+
+    final data = BackupData.parse(bytes);
+    final kept = await pc.restoreBackup(
+      data.settings,
+      keepMacro: (m) => m.kind == MacroKind.command,
+    );
+    final restored = keepMacroLinks(data.presets, current, kept);
+
+    expect(kept, {'dnd'});
+    expect([for (final m in pc.macros) m.id], ['phone', 'dnd']);
+    expect(pc.alwaysOnTop, isTrue);
+    final p = restored.single.phases.single;
+    expect(p.startMacros, ['phone']);
+    expect(p.endMacros, ['dnd']);
+  });
+
+  test('timers with an endless group count as endless', () {
+    final presets = PresetStore.examplePresets();
+    expect([for (final p in presets) p.endless], [true, true]);
+    expect(presets.first.repeat, 1);
+    expect(
+      const Preset(
+        id: 'x',
+        name: 'x',
+        repeat: 2,
+        steps: [
+          PhaseGroup(steps: [PhaseGroup(repeat: 3)]),
+        ],
+      ).endless,
+      isFalse,
     );
   });
 }

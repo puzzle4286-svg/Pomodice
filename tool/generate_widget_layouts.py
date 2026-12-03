@@ -2,9 +2,10 @@
 view ids stay in step with StartWidget.kt.
 
 Three layouts, picked by size:
-- small (square, about 2 x 2 cells): phase name, time and the controls;
-- narrow (tall, 2 columns): phase name, time, what was rolled, phase
-  counter, round counter, and the controls at the bottom;
+- small (square, about 2 x 2 cells): phase name, time, round with the
+  group ("Round 2 · Focus") and smaller controls;
+- narrow (tall, 2 columns): group, phase name, time, round, phase
+  counter, and the controls at the bottom;
 - wide (tall, 3 columns or more): the same with "Up next" on the right
   and the controls along the bottom.
 Not started, both show the timer's name and Start.
@@ -62,15 +63,16 @@ def button(id, dp):
     android:scaleType="fitCenter" />'''
 
 
-def controls(gravity):
+def controls(gravity, small=False):
+    side, main = (30, 36) if small else (34, 42)
     return f'''<LinearLayout
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="{gravity}|center_vertical"
     android:orientation="horizontal">
-{ind(button("widget_stop", 34), 4)}
-{ind(button("widget_pause", 42), 4)}
-{ind(button("widget_skip", 34), 4)}
+{ind(button("widget_stop", side), 4)}
+{ind(button("widget_pause", main), 4)}
+{ind(button("widget_skip", side), 4)}
 </LinearLayout>'''
 
 
@@ -117,15 +119,25 @@ def row(id, body, vis=None):
     ]) + ">\n" + ind("\n".join(body), 4) + "\n</LinearLayout>"
 
 
+def group_line():
+    """The current group's name, above the phase as in the app."""
+    return text("widget_group", 13, MUTED, vis="gone")
+
+
+def round_line(size=14):
+    """The round counter: the most useful number after the time."""
+    return text("widget_round", size, TEXT, vis="gone")
+
+
 def info(wide):
-    """Phase name, time, what was rolled, phase counter, round counter:
-    each on its own line, like the app's timer."""
+    """Group, phase name, time, round and phase counter, each on its own
+    line like the app's timer. What was rolled is left to the app."""
     return [
+        group_line(),
         text("widget_phase", 18 if wide else 16, TEXT, text_res="@string/start_widget_preview_name"),
         clock(48 if wide else 40),
-        text("widget_detail", 13, MUTED),
+        round_line(),
         text("widget_count", 13, MUTED),
-        text("widget_round", 13, MUTED),
     ]
 
 
@@ -170,12 +182,13 @@ def idle_start(size):
 
 
 small = root(
-    "Small (about 2 x 2 cells, square): phase, time and controls; or the name and Start.",
+    "Small (about 2 x 2 cells, square): phase, time, round with the group, and controls; or the name and Start.",
     column("widget_running", [
         text("widget_phase", 16, TEXT, text_res="@string/start_widget_preview_name"),
-        clock(36),
+        clock(32),
+        round_line(13),
         spacer(),
-        controls("start"),
+        controls("start", small=True),
     ], vis="gone"),
     column("widget_idle", [
         spacer(),
@@ -185,7 +198,7 @@ small = root(
 )
 
 narrow = root(
-    "Narrow and tall (2 columns): phase, time, what was rolled, counters, controls; or the name and Start.",
+    "Narrow and tall (2 columns): group, phase, time, round, phase counter, controls; or the name and Start.",
     column("widget_running", [*info(False), spacer(), controls("start")], vis="gone"),
     idle_start(20),
 )
@@ -196,7 +209,7 @@ next_column = column(None, [
 ], weight="1", margin_start="12dp")
 
 wide = root(
-    "Wide and tall (3 columns or more): phase, time, what was rolled and counters; up next on the right; the controls along the bottom, right-aligned so they always fit. Or the name and Start.",
+    "Wide and tall (3 columns or more): group, phase, time, round and phase counter; up next on the right; the controls along the bottom, right-aligned so they always fit. Or the name and Start.",
     column("widget_running", [
         "<LinearLayout\n" + attrs([("layout_width", "match_parent"), ("layout_height", "0dp"), ("layout_weight", "1"), ("orientation", "horizontal")])
         + ">\n" + ind(column(None, info(True), weight="1") + "\n" + next_column, 4) + "\n</LinearLayout>",

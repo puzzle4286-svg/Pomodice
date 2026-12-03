@@ -130,6 +130,41 @@ class BackupData {
   }
 }
 
+/// [restored] timers, keeping the links to [keep] macros (this device's
+/// own, which the backup doesn't have) that the [current] timer with the
+/// same id had on the phase at the same place. So a timer set up on the
+/// phone and copied here again keeps the computer's macros, and the other
+/// way round.
+List<Preset> keepMacroLinks(
+  List<Preset> restored,
+  List<Preset> current,
+  Set<String> keep,
+) {
+  if (keep.isEmpty) return restored;
+  final byId = {for (final p in current) p.id: p};
+  return [
+    for (final p in restored)
+      if (byId[p.id] case final old?)
+        p.copyWith(
+          steps: mapPhases(p.steps, (i, phase) {
+            final before = old.phases;
+            if (i >= before.length) return phase;
+            List<String> add(List<String> now, List<String> was) => [
+              ...now,
+              for (final id in was)
+                if (keep.contains(id) && !now.contains(id)) id,
+            ];
+            return phase.withMacros(
+              startMacros: add(phase.startMacros, before[i].startMacros),
+              endMacros: add(phase.endMacros, before[i].endMacros),
+            );
+          }),
+        )
+      else
+        p,
+  ];
+}
+
 /// "pomodice-backup-2026-11-30.json"
 String backupFileName(DateTime now) {
   String two(int n) => n.toString().padLeft(2, '0');

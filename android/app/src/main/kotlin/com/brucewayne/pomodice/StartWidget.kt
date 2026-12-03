@@ -35,12 +35,12 @@ data class WidgetPreset(val id: String, val name: String, val color: Int, val ph
 data class WidgetRun(
     val presetId: String,
     val phase: String,
+    /** The current group's name, or empty at the timer's top level. */
+    val group: String,
     /** "Phase 2 of 4". */
     val count: String,
-    /** "Round 3", or empty for a timer that runs once. */
+    /** "Round 3", or empty for a list that runs once. */
     val round: String,
-    /** What was rolled: "Rolled 3 on D20 × 1m". */
-    val detail: String,
     /** The names of the next few phases. */
     val next: List<String>,
     val paused: Boolean,
@@ -230,9 +230,9 @@ object StartWidget {
             WidgetRun(
                 o.getString("presetId"),
                 o.optString("phase"),
+                o.optString("group"),
                 o.optString("count"),
                 o.optString("round"),
-                o.optString("detail"),
                 if (next == null) emptyList() else (0 until next.length()).map { next.getString(it) },
                 o.optBoolean("paused"),
                 o.optLong("endsAt"),
@@ -357,11 +357,12 @@ object StartWidget {
         )
 
     private val nextIds = listOf(R.id.widget_next1, R.id.widget_next2, R.id.widget_next3)
-    private val mutedIds = listOf(R.id.widget_brand, R.id.widget_detail, R.id.widget_count, R.id.widget_round, R.id.widget_next_title)
-    private val textIds = listOf(R.id.widget_phase) + nextIds
+    private val mutedIds = listOf(R.id.widget_brand, R.id.widget_group, R.id.widget_count, R.id.widget_next_title)
+    private val textIds = listOf(R.id.widget_phase, R.id.widget_round) + nextIds
 
-    private fun build(context: Context, widgetId: Int, size: SizeF): RemoteViews {
-        val views = RemoteViews(context.packageName, layoutFor(size))
+    internal fun build(context: Context, widgetId: Int, size: SizeF): RemoteViews {
+        val layout = layoutFor(size)
+        val views = RemoteViews(context.packageName, layout)
         val theme = theme(context)
         val chosen = prefs(context).getString(key(widgetId), null)
         val preset = presets(context).firstOrNull { it.id == chosen }
@@ -398,6 +399,12 @@ object StartWidget {
             return views
         }
 
+        // The launcher reapplies these views onto the old ones when the
+        // layout stays the same, so undo what the missing-timer state set:
+        // its tap-to-choose and the hidden Start button.
+        views.setOnClickPendingIntent(R.id.widget_root, null)
+        views.setViewVisibility(R.id.widget_start, View.VISIBLE)
+
         val toggle = broadcast(context, ACTION_TOGGLE, widgetId)
         views.setViewVisibility(R.id.widget_running, if (run == null) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.widget_idle, if (run == null) View.VISIBLE else View.GONE)
@@ -414,10 +421,16 @@ object StartWidget {
 
         views.setTextViewText(R.id.widget_phase, run.phase)
         views.setTextViewText(R.id.widget_count, run.count)
-        views.setTextViewText(R.id.widget_round, run.round)
-        views.setViewVisibility(R.id.widget_round, if (run.round.isEmpty()) View.GONE else View.VISIBLE)
-        views.setTextViewText(R.id.widget_detail, run.detail)
-        views.setViewVisibility(R.id.widget_detail, if (run.detail.isEmpty()) View.GONE else View.VISIBLE)
+        // The small layout has no group line, so its round line carries it.
+        val round = if (layout == R.layout.start_widget_small) {
+            listOf(run.round, run.group).filter { it.isNotEmpty() }.joinToString(" · ")
+        } else {
+            run.round
+        }
+        views.setTextViewText(R.id.widget_round, round)
+        views.setViewVisibility(R.id.widget_round, if (round.isEmpty()) View.GONE else View.VISIBLE)
+        views.setTextViewText(R.id.widget_group, run.group)
+        views.setViewVisibility(R.id.widget_group, if (run.group.isEmpty()) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.widget_next_title, if (run.next.isEmpty()) View.INVISIBLE else View.VISIBLE)
         for ((i, id) in nextIds.withIndex()) {
             views.setTextViewText(id, run.next.getOrNull(i) ?: "")

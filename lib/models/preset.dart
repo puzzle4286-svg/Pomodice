@@ -211,6 +211,28 @@ List<Phase> flattenPhases(List<TimerStep> steps) => [
     },
 ];
 
+/// [steps] with every phase passed through [f] along with its index in
+/// [flattenPhases] order.
+List<TimerStep> mapPhases(
+  List<TimerStep> steps,
+  Phase Function(int index, Phase p) f,
+) {
+  var i = 0;
+  List<TimerStep> walk(List<TimerStep> list) => [
+    for (final s in list)
+      switch (s) {
+        final PhaseGroup g => g.copyWith(steps: walk(g.steps)),
+        final Phase p => f(i++, p),
+      },
+  ];
+  return walk(steps);
+}
+
+/// Whether [steps] hold a group, at any depth, that repeats endlessly.
+bool hasEndlessGroup(List<TimerStep> steps) => steps.any(
+  (s) => s is PhaseGroup && (s.repeat == 0 || hasEndlessGroup(s.steps)),
+);
+
 /// Steps that run together [repeat] times before the timer moves on; 0
 /// repeats them endlessly, so nothing after the group runs. Groups can hold
 /// groups.
@@ -276,6 +298,40 @@ sealed class Phase extends TimerStep {
   final List<String> startMacros;
   final List<String> endMacros;
   PhaseKind get kind;
+
+  /// The same phase with other macro lists.
+  Phase withMacros({
+    required List<String> startMacros,
+    required List<String> endMacros,
+  }) => switch (this) {
+    final FixedPhase p => FixedPhase(
+      label: p.label,
+      sound: p.sound,
+      vibration: p.vibration,
+      startMacros: startMacros,
+      endMacros: endMacros,
+      seconds: p.seconds,
+    ),
+    final RandomPhase p => RandomPhase(
+      label: p.label,
+      sound: p.sound,
+      vibration: p.vibration,
+      startMacros: startMacros,
+      endMacros: endMacros,
+      dice: p.dice,
+      unit: p.unit,
+    ),
+    final MultiplyPhase p => MultiplyPhase(
+      label: p.label,
+      sound: p.sound,
+      vibration: p.vibration,
+      startMacros: startMacros,
+      endMacros: endMacros,
+      random: p.random,
+      factor: p.factor,
+      dice: p.dice,
+    ),
+  };
 
   /// Fields every phase type saves.
   Map<String, dynamic> get _common => {
@@ -441,6 +497,9 @@ class Preset {
 
   /// Whether it starts again after the last round, endlessly.
   bool get loop => repeat == 0;
+
+  /// Whether it, or any group in it, repeats endlessly.
+  bool get endless => repeat == 0 || hasEndlessGroup(steps);
 
   /// Every phase, depth first, each once. A run's phase index points
   /// into this.

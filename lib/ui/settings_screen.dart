@@ -10,6 +10,7 @@ import 'backup_section.dart';
 import 'expandable_wrap.dart';
 import 'home_screen.dart' show contentMaxWidth;
 import 'layout.dart';
+import '../platform/macros.dart' show macroKindRuns;
 import 'macros_section.dart';
 import 'permissions_screen.dart';
 import 'sound_picker_screen.dart';
@@ -293,12 +294,15 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 16),
               const SettingsSubheading('Macros'),
               const SizedBox(height: 8),
-              if (!isMobilePlatform)
+              if (s.macros.any((m) => !macroKindRuns(m.kind)))
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    'Only Command macros run on a computer. Phone macros '
-                    'are kept for the phone.',
+                    isMobilePlatform
+                        ? 'Computer macros from a backup are hidden here and '
+                              'kept for the computer.'
+                        : 'Phone macros from a backup are hidden here and '
+                              'kept for the phone.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -309,7 +313,7 @@ class SettingsScreen extends StatelessWidget {
                 leading: const Icon(Icons.bolt_outlined),
                 title: const Text('Macros'),
                 subtitle: Text(
-                  '${switch (s.macros.length) {
+                  '${switch (s.macros.where((m) => macroKindRuns(m.kind)).length) {
                     0 => 'None yet',
                     1 => '1 macro',
                     final n => '$n macros',

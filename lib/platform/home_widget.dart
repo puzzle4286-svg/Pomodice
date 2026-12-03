@@ -110,9 +110,9 @@ String runJson(TimerRun run) {
   return jsonEncode({
     'presetId': run.preset.id,
     'phase': phaseTitle(run),
-    'count': [?groupText(run), phaseCountText(run)].join(' · '),
+    'group': groupText(run) ?? '',
+    'count': phaseCountText(run),
     'round': roundText(run) ?? '',
-    'detail': c.detail,
     'next': [
       for (final i in upcomingPhases(run)) phaseName(run.preset.phases[i]),
     ],

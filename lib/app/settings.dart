@@ -135,14 +135,34 @@ class AppSettings extends ChangeNotifier {
     for (final k in backupKeys) k: ?_prefs.get(k),
   };
 
+  /// Settings only one kind of device uses. A backup from the other kind
+  /// doesn't have them, so they stay as they are.
+  static const deviceKeys = {'alwaysOnTop'};
+
   /// Replaces every setting with [values] from a backup; missing ones go
-  /// back to their defaults. Unknown names fall back the same way on read.
-  Future<void> restoreBackup(
+  /// back to their defaults (except [deviceKeys]). Unknown names fall back
+  /// the same way on read.
+  ///
+  /// Macros [keepMacro] accepts that the backup doesn't have (this
+  /// device's own kinds, e.g. Command macros when restoring a phone's
+  /// backup on a computer) are kept after the backup's. Returns their ids.
+  Future<Set<String>> restoreBackup(
     Map<String, Object> values, {
     Map<String, Uint8List> files = const {},
+    bool Function(Macro m)? keepMacro,
   }) async {
     final old = _customSounds;
+    final restoredIds = {
+      for (final j in _jsonList(values['macros'] as String?))
+        if (Macro.fromJson(j) case final m?) m.id,
+    };
+    final keptMacros = [
+      if (keepMacro != null)
+        for (final m in _macros)
+          if (!restoredIds.contains(m.id) && keepMacro(m)) m,
+    ];
     for (final k in [...backupKeys, 'sound', 'soundAtStart', 'vibrate']) {
+      if (deviceKeys.contains(k) && !values.containsKey(k)) continue;
       await _prefs.remove(k);
     }
     for (final k in backupKeys) {
@@ -152,6 +172,15 @@ class AppSettings extends ChangeNotifier {
         case final bool v:
           await _prefs.setBool(k, v);
       }
+    }
+    if (keptMacros.isNotEmpty) {
+      await _prefs.setString(
+        'macros',
+        jsonEncode([
+          for (final j in _jsonList(_prefs.getString('macros'))) j,
+          for (final m in keptMacros) m.toJson(),
+        ]),
+      );
     }
     for (final MapEntry(:key, :value) in files.entries) {
       await soundFiles.write(key, value);
@@ -163,6 +192,7 @@ class AppSettings extends ChangeNotifier {
       if (!kept.contains(c.file)) await soundFiles.delete(c.file);
     }
     setWindowAlwaysOnTop(_alwaysOnTop);
+    return {for (final m in keptMacros) m.id};
   }
 
   late AppearanceMode _appearance;

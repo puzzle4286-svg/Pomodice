@@ -95,11 +95,30 @@ class PresetStore extends ChangeNotifier {
   static List<Preset> examplePresets() => [
     Preset(
       id: Preset.newId(),
-      name: 'Pomodice',
+      name: 'Showcase Timer',
       color: 0xFFE53935,
-      repeat: 0,
+      repeat: 1,
       steps: const [
         FixedPhase(label: 'Fixed Duration', seconds: 30),
+        PhaseGroup(
+          label: 'Group',
+          repeat: 0,
+          steps: [
+            FixedPhase(label: 'Fixed Duration', seconds: 60),
+            PhaseGroup(
+              label: 'Subgroup',
+              repeat: 2,
+              steps: [
+                RandomPhase(
+                  label: 'Random Duration',
+                  dice: DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 20)]),
+                  unit: TimeUnit.minutes,
+                ),
+                MultiplyPhase(label: 'Multiplier Duration', factor: 0.5),
+              ],
+            ),
+          ],
+        ),
         RandomPhase(
           label: 'Random Duration',
           sound: 'beep',
@@ -120,8 +139,19 @@ class PresetStore extends ChangeNotifier {
       color: 0xFF3949AB,
       repeat: 0,
       steps: const [
-        FixedPhase(label: 'Action', seconds: 2700),
-        FixedPhase(label: 'Rest', sound: 'gong', seconds: 900),
+        FixedPhase(label: 'Preparation', sound: 'knock', seconds: 180),
+        PhaseGroup(
+          label: 'LOCK IN',
+          repeat: 0,
+          steps: [
+            RandomPhase(
+              label: 'Action',
+              dice: DiceExpr(terms: [DiceTerm(count: 2, min: 10, max: 30)]),
+              unit: TimeUnit.minutes,
+            ),
+            MultiplyPhase(label: 'Rest', sound: 'gong', factor: 0.25),
+          ],
+        ),
       ],
     ),
   ];

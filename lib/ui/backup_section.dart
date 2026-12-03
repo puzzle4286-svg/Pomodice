@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app/app.dart';
 import '../app/theme/house_theme.dart';
 import '../data/backup.dart';
+import '../platform/macros.dart' show macroKindRuns;
 import 'layout.dart';
 
 class BackupSection extends StatefulWidget {
@@ -68,8 +69,14 @@ class _BackupSectionState extends State<BackupSection> {
     if (!mounted || !await _confirmReplace(data)) return;
     if (!mounted) return;
     final scope = AppScope.of(context);
-    await scope.store.replaceAll(data.presets);
-    await scope.settings.restoreBackup(data.settings, files: data.soundFiles);
+    final current = scope.store.presets;
+    // This device's own macros stay, with their links in the same timers.
+    final kept = await scope.settings.restoreBackup(
+      data.settings,
+      files: data.soundFiles,
+      keepMacro: (m) => macroKindRuns(m.kind),
+    );
+    await scope.store.replaceAll(keepMacroLinks(data.presets, current, kept));
     if (mounted) _snack('Backup restored');
   });
 
@@ -102,7 +109,8 @@ class _BackupSectionState extends State<BackupSection> {
           content: Text(
             'Backup from $when\n$n ${n == 1 ? 'timer' : 'timers'}\n\n'
             'All current timers and settings will be replaced. This cannot '
-            'be undone. Make a backup first if you may need them.',
+            'be undone. Make a backup first if you may need them.\n\n'
+            'Macros that only run on this device are kept.',
             key: const Key('restore-summary'),
           ),
           actions: [

@@ -11,6 +11,7 @@ import '../app/settings.dart';
 import 'dice_editor.dart';
 import 'expandable_wrap.dart';
 import 'layout.dart';
+import '../platform/macros.dart' show macroKindRuns;
 import 'macros_section.dart';
 import 'sound_picker_screen.dart';
 import 'home_screen.dart' show contentMaxWidth, phaseIcon;
@@ -397,7 +398,12 @@ class _PhaseSheetState extends State<_PhaseSheet> {
       for (final id in atEnd ? _endMacros : _startMacros)
         if (settings.macroById(id) != null) id,
     ];
-    final names = [for (final id in ids) settings.macroById(id)!.displayName];
+    // Only this device's kinds are named; the others are kept for theirs.
+    final names = [
+      for (final id in ids)
+        if (settings.macroById(id)! case final m when macroKindRuns(m.kind))
+          m.displayName,
+    ];
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(atEnd ? Icons.logout : Icons.bolt_outlined),

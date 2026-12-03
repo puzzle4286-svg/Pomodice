@@ -288,7 +288,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('fresh install starts with Pomodice and Study Timer', (
+  testWidgets('fresh install starts with Showcase Timer and Study Timer', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -297,10 +297,18 @@ void main() {
       PomodiceApp(settings: AppSettings(prefs), store: PresetStore(prefs)),
     );
     await tester.pumpAndSettle();
-    // The app's title and the timer share the name.
-    expect(find.text('Pomodice'), findsNWidgets(2));
+    expect(find.text('Showcase Timer'), findsOneWidget);
     expect(find.text('Study Timer'), findsOneWidget);
     expect(find.text('2 timers'), findsOneWidget);
+    // Both have an endless group, so both show Curfinity, and an endless
+    // group's chip reads just "∞".
+    expect(find.byTooltip('Has an endless group'), findsOneWidget);
+    expect(find.byTooltip('Endless'), findsOneWidget);
+    expect(find.textContaining('× ∞', findRichText: true), findsNothing);
+    expect(
+      find.textContaining('LOCK IN · ∞', findRichText: true),
+      findsOneWidget,
+    );
   });
 
   for (final size in const [Size(390, 844), Size(1280, 800)]) {
@@ -745,7 +753,9 @@ void main() {
     expect(j['round'], 'Round 1');
     expect(j['total'], greaterThan(0));
     expect(j['endsAt'], greaterThan(0));
-    expect(j['detail'], isNotEmpty);
+    // Top level: no group; what was rolled stays in the app.
+    expect(j['group'], '');
+    expect(j.containsKey('detail'), isFalse);
     expect(j['next'], everyElement(isNot(contains(' · '))));
     // Looping: the next three wrap round to the first phase.
     expect((j['next'] as List).length, 3);

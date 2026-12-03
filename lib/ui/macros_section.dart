@@ -24,7 +24,11 @@ class MacrosScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) {
-        final macros = s.macros;
+        // Other devices' macros (from a backup) stay hidden but are kept.
+        final macros = [
+          for (final m in s.macros)
+            if (macroKindRuns(m.kind)) m,
+        ];
         return Scaffold(
           appBar: AppBar(
             title: const Text('Macros'),
@@ -1283,9 +1287,17 @@ class _MacroPickerState extends State<_MacroPicker> {
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) {
-        final macros = s.macros;
+        final macros = [
+          for (final m in s.macros)
+            if (macroKindRuns(m.kind)) m,
+        ];
         // Deleted ones drop out.
         _selected.removeWhere((id) => s.macroById(id) == null);
+        // Other devices' macros aren't shown; keep the phase's choice.
+        final elsewhere = [
+          for (final m in s.macros)
+            if (!macroKindRuns(m.kind) && _selected.contains(m.id)) m.id,
+        ];
         return Scaffold(
           appBar: AppBar(
             title: Text(
@@ -1298,6 +1310,7 @@ class _MacroPickerState extends State<_MacroPicker> {
                   onPressed: () => Navigator.pop(context, [
                     for (final m in macros)
                       if (_selected.contains(m.id)) m.id,
+                    ...elsewhere,
                   ]),
                   child: const Text('Save'),
                 ),

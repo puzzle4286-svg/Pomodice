@@ -3,13 +3,28 @@
 // original is moved or deleted.
 
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// A file the user picked: its name (for a suggested label) and contents.
 typedef PickedSound = ({String name, Uint8List bytes});
+
+/// Audio files the desktop sound dialog offers (GStreamer, Core Audio
+/// and Media Foundation all play these).
+const desktopSoundExtensions = [
+  'wav',
+  'mp3',
+  'ogg',
+  'oga',
+  'opus',
+  'flac',
+  'm4a',
+  'aac',
+  'aiff',
+  'aif',
+];
 
 /// An interface so widget tests can run without dialogs or a disk.
 abstract interface class SoundFiles {
@@ -45,7 +60,20 @@ class SystemSoundFiles implements SoundFiles {
 
   @override
   Future<PickedSound?> pick() async {
-    final f = await FilePicker.pickFile(type: FileType.audio);
+    // Phones filter by type. Desktop dialogs filter by name, case
+    // sensitively, and the plugin's audio list misses FLAC, M4A, Opus
+    // and capital extensions, so they list these themselves.
+    final f =
+        defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS
+        ? await FilePicker.pickFile(type: FileType.audio)
+        : await FilePicker.pickFile(
+            dialogTitle: 'Add sound',
+            type: FileType.custom,
+            allowedExtensions: [
+              for (final e in desktopSoundExtensions) ...[e, e.toUpperCase()],
+            ],
+          );
     if (f == null) return null;
     return (name: f.name, bytes: await f.readAsBytes());
   }
