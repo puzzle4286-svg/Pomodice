@@ -292,6 +292,21 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 16),
+              const SettingsSubheading('Discord activity'),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Share your timers as a Discord activity.'),
+                value: s.discordStatus,
+                onChanged: (v) => s.discordStatus = v,
+              ),
+              Text(
+                'Discord activity has no effect on phones. Your choice is '
+                'kept for desktops.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
               const SettingsSubheading('Macros'),
               const SizedBox(height: 8),
               if (s.macros.any((m) => !macroKindRuns(m.kind)))

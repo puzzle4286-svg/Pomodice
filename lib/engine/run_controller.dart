@@ -3,7 +3,8 @@
 // the app closed. The timer screen shows and controls it.
 //
 // It ticks the run, plays each phase change's sound and vibration, and keeps
-// the background service's notification and the widget up to date.
+// the background service's notification, the widget and the Discord status
+// up to date.
 
 import 'dart:async';
 
@@ -14,6 +15,7 @@ import '../models/preset.dart';
 import '../models/macro.dart';
 import '../platform/alerts.dart';
 import '../platform/curbox.dart';
+import '../platform/discord.dart';
 import '../platform/macros.dart';
 import '../platform/window.dart';
 import '../util/format.dart';
@@ -79,11 +81,18 @@ String phaseNotice(TimerRun run) {
 }
 
 class RunController extends ChangeNotifier with WidgetsBindingObserver {
-  RunController(this.settings) {
+  RunController(this.settings, {DiscordPresence? discord})
+    : discord = discord ?? DiscordPresence() {
     WidgetsBinding.instance.addObserver(this);
+    settings.addListener(_updateDiscord);
+    _updateDiscord();
   }
 
   final AppSettings settings;
+
+  /// The Discord status, when [AppSettings.discordStatus] is on.
+  final DiscordPresence discord;
+  bool _discordOn = false;
 
   /// The current run: running, paused or finished. Null when stopped.
   TimerRun? get run => _run;
@@ -412,6 +421,7 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
   /// [newPhase] marks a phase change, which pops up a notification in
   /// "New phase" mode while the app isn't on screen.
   void _sync({bool newPhase = false}) {
+    _updateDiscord();
     final r = _run;
     onState?.call(r == null || r.finished ? null : r);
     if (r == null || r.finished) {
@@ -450,9 +460,31 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
+  /// Shows the current phase on Discord (paused: without an end), or
+  /// clears it when no timer runs; disconnects when the setting is off.
+  /// Unchanged states are not sent again.
+  void _updateDiscord() {
+    if (!discordSupported) return;
+    if (!settings.discordStatus) {
+      if (_discordOn) discord.close();
+      _discordOn = false;
+      return;
+    }
+    _discordOn = true;
+    final r = _run;
+    final c = r?.current;
+    discord.set(
+      r == null || r.finished || c == null
+          ? null
+          : DiscordActivity(phase: phaseTitle(r), endsAt: r.endsAt),
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    settings.removeListener(_updateDiscord);
+    if (_discordOn) discord.close();
     _ticker?.cancel();
     super.dispose();
   }

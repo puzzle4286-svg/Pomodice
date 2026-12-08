@@ -56,6 +56,7 @@ class AppSettings extends ChangeNotifier {
     );
     _minimal = _prefs.getBool('minimal') ?? false;
     _alwaysOnTop = _prefs.getBool('alwaysOnTop') ?? false;
+    _discordStatus = _prefs.getBool('discordStatus') ?? false;
     _notifications = _byName(
       NotificationMode.values,
       _prefs.getString('notifications'),
@@ -123,6 +124,7 @@ class AppSettings extends ChangeNotifier {
     'minimal',
     'notifications',
     'alwaysOnTop',
+    'discordStatus',
     'customSounds',
     'customVibrations',
     'soundOrder',
@@ -137,7 +139,7 @@ class AppSettings extends ChangeNotifier {
 
   /// Settings only one kind of device uses. A backup from the other kind
   /// doesn't have them, so they stay as they are.
-  static const deviceKeys = {'alwaysOnTop'};
+  static const deviceKeys = {'alwaysOnTop', 'discordStatus'};
 
   /// Replaces every setting with [values] from a backup; missing ones go
   /// back to their defaults (except [deviceKeys]). Unknown names fall back
@@ -210,6 +212,7 @@ class AppSettings extends ChangeNotifier {
 
   late bool _minimal;
   late bool _alwaysOnTop;
+  late bool _discordStatus;
   late NotificationMode _notifications;
   late AlertTiming _soundTiming;
   late AlertTiming _vibrateTiming;
@@ -537,6 +540,16 @@ class AppSettings extends ChangeNotifier {
     _alwaysOnTop = v;
     _prefs.setBool('alwaysOnTop', v);
     setWindowAlwaysOnTop(v);
+    notifyListeners();
+  }
+
+  /// Desktop: show the running phase as the Discord status, for every
+  /// timer.
+  bool get discordStatus => _discordStatus;
+
+  set discordStatus(bool v) {
+    _discordStatus = v;
+    _prefs.setBool('discordStatus', v);
     notifyListeners();
   }
 
