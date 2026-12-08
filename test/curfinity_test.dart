@@ -11,14 +11,18 @@ void main() {
     final span = curfinitySpan('Loop 4/∞ · ∞');
     final parts = [
       for (final c in span.children!.cast<TextSpan>())
-        (c.text, c.style?.fontFamily),
+        (c.text, c.style?.fontFamily, c.semanticsLabel),
     ];
+    // The icon's code point, which release builds keep in the font; ∞
+    // itself is stripped on Android.
+    const e = '\uE000';
     expect(parts, [
-      ('Loop 4/', null),
-      ('∞', 'Curfinity'),
-      (' · ', null),
-      ('∞', 'Curfinity'),
+      ('Loop 4/', null, null),
+      (e, 'Curfinity', '∞'),
+      (' · ', null, null),
+      (e, 'Curfinity', '∞'),
     ]);
+    expect(span.toPlainText(), 'Loop 4/∞ · ∞');
     expect(File('assets/fonts/Curfinity.ttf').existsSync(), isTrue);
   });
 }

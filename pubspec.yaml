@@ -67,7 +67,8 @@ flutter:
     - assets/sounds/
   fonts:
     # Curfinity: the app's own forever symbol, traced from a drawing
-    # (assets/curfinity.svg). ∞ (U+221E) for text, U+E000 for icons.
+    # (assets/curfinity.svg). Drawn as U+E000: release builds keep only the
+    # code points icons use, so U+221E is gone on Android.
     - family: Curfinity
       fonts:
         - asset: assets/fonts/Curfinity.ttf
