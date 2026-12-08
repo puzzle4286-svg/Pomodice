@@ -10,6 +10,7 @@ import 'backup_section.dart';
 import 'expandable_wrap.dart';
 import 'home_screen.dart' show contentMaxWidth;
 import 'layout.dart';
+import '../platform/discord.dart' show discordSupported;
 import '../platform/macros.dart' show macroKindRuns;
 import 'macros_section.dart';
 import 'permissions_screen.dart';
@@ -293,18 +294,21 @@ class SettingsScreen extends StatelessWidget {
                 ),
               const SizedBox(height: 16),
               const SettingsSubheading('Discord activity'),
+              if (!discordSupported)
+                Text(
+                  isMobilePlatform
+                      ? 'Discord activity has no effect on phones. Your '
+                            'choice is kept for desktops.'
+                      : 'Discord activity works on Linux and macOS only.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Share your timers as a Discord activity.'),
                 value: s.discordStatus,
                 onChanged: (v) => s.discordStatus = v,
-              ),
-              Text(
-                'Discord activity has no effect on phones. Your choice is '
-                'kept for desktops.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
               ),
               const SizedBox(height: 16),
               const SettingsSubheading('Macros'),
