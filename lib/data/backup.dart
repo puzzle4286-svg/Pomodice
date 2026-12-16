@@ -165,6 +165,48 @@ List<Preset> keepMacroLinks(
   ];
 }
 
+/// [restored] timers, keeping this device's blocked apps ([platform])
+/// from the [current] timer with the same id, on the phase or group at the
+/// same place, where the backup has none of this device's there. So a
+/// backup from the phone keeps the computer's blocked apps, and the other
+/// way round.
+List<Preset> keepBlockedApps(
+  List<Preset> restored,
+  List<Preset> current,
+  String? platform,
+) {
+  if (platform == null) return restored;
+  final byId = {for (final p in current) p.id: p};
+  List<BlockedApp> merge(List<BlockedApp> now, List<BlockedApp> was) =>
+      now.any((a) => a.platform == platform)
+      ? now
+      : [
+          ...now,
+          for (final a in was)
+            if (a.platform == platform) a,
+        ];
+  List<TimerStep> walk(List<TimerStep> now, List<TimerStep> was) => [
+    for (var i = 0; i < now.length; i++)
+      switch ((now[i], i < was.length ? was[i] : null)) {
+        (final PhaseGroup g, final PhaseGroup old) => g.copyWith(
+          blockedApps: merge(g.blockedApps, old.blockedApps),
+          steps: walk(g.steps, old.steps),
+        ),
+        (final Phase p, final Phase old) => p.withBlockedApps(
+          merge(p.blockedApps, old.blockedApps),
+        ),
+        (final s, _) => s,
+      },
+  ];
+  return [
+    for (final p in restored)
+      if (byId[p.id] case final old?)
+        p.copyWith(steps: walk(p.steps, old.steps))
+      else
+        p,
+  ];
+}
+
 /// "pomodice-backup-2026-11-30.json"
 String backupFileName(DateTime now) {
   String two(int n) => n.toString().padLeft(2, '0');

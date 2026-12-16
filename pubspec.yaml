@@ -65,6 +65,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/sounds/
+    # Pomodice's GNOME Shell extension, installed from Settings for app
+    # blocking on Linux (lib/platform/app_blocker.dart).
+    - assets/gnome-extension/
   fonts:
     # Curfinity: the app's own forever symbol, traced from a drawing
     # (assets/curfinity.svg). Drawn as U+E000: release builds keep only the

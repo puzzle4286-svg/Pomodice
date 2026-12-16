@@ -30,10 +30,13 @@ class ResolvedPhase {
 /// One level of the walk: a list of steps, which of them is current,
 /// and which of its [repeat] rounds (0: endless) it is in.
 class _Level {
-  _Level(this.steps, this.repeat, this.offset, [this.label = '']);
+  _Level(this.steps, this.repeat, this.offset, [this.label = '', this.group]);
 
   final List<TimerStep> steps;
   final int repeat;
+
+  /// The group this list belongs to; null for the timer itself.
+  final PhaseGroup? group;
 
   /// The group's name; empty for the timer itself.
   final String label;
@@ -43,7 +46,7 @@ class _Level {
   int index = 0;
   int round = 1;
 
-  _Level copy() => _Level(steps, repeat, offset, label)
+  _Level copy() => _Level(steps, repeat, offset, label, group)
     ..index = index
     ..round = round;
 
@@ -102,6 +105,9 @@ class StepCursor {
     for (final l in _levels) (label: l.label, round: l.round, rounds: l.repeat),
   ];
 
+  /// The groups the current phase is in, outermost first.
+  List<PhaseGroup> get groups => [for (final l in _levels) ?l.group];
+
   /// Moves to the next phase, or sets [done].
   void next() {
     if (done) return;
@@ -137,6 +143,7 @@ class StepCursor {
             max(0, s.repeat),
             l.phaseIndex,
             s.label.isEmpty ? 'Group' : s.label,
+            s,
           ),
         );
       }
@@ -233,6 +240,18 @@ class TimerRun {
       _advance(_endsAt!);
     }
     return done;
+  }
+
+  /// The apps blocked right now: the current phase's and those of the
+  /// groups it is in, each once. None once finished.
+  List<BlockedApp> get blockedApps {
+    if (finished || current == null || _cursor.done) return const [];
+    final seen = <BlockedApp>{};
+    for (final g in _cursor.groups) {
+      seen.addAll(g.blockedApps);
+    }
+    seen.addAll(_cursor.phase.blockedApps);
+    return seen.toList();
   }
 
   /// Ends the current phase now.

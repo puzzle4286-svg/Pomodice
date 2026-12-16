@@ -13,6 +13,9 @@ Make timers out of phases, then run them once or on a loop:
 - **Multiply** – the previous phase's length × a set number (`× 1.5`) or a
   rolled one (`× 1d12`).
 
+Each phase (or a whole group) can block apps while it runs: on Android
+they are closed when opened, on Linux (GNOME) their windows are minimized.
+
 Home lists your timers: tap to start, long-press or ⋮ to edit, duplicate or
 delete, drag the handle to rearrange. All data is stored only on the device
 (shared preferences).

@@ -89,6 +89,7 @@ class MainActivity : FlutterActivity() {
     private fun permissionStatus(): Map<String, Boolean> = mapOf(
         "notifications" to notificationsGranted(),
         "battery" to batteryUnrestricted(),
+        "appBlocking" to AppBlocker.isEnabled(this),
         // Normal permissions: granted at install, listed for completeness.
         "vibrate" to (checkSelfPermission(Manifest.permission.VIBRATE) == PackageManager.PERMISSION_GRANTED),
         "background" to true,

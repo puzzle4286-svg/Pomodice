@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app/app.dart';
 import '../app/theme/house_theme.dart';
 import '../data/backup.dart';
+import '../platform/app_blocker.dart' show blockerPlatform;
 import '../platform/macros.dart' show macroKindRuns;
 import 'layout.dart';
 
@@ -76,7 +77,13 @@ class _BackupSectionState extends State<BackupSection> {
       files: data.soundFiles,
       keepMacro: (m) => macroKindRuns(m.kind),
     );
-    await scope.store.replaceAll(keepMacroLinks(data.presets, current, kept));
+    await scope.store.replaceAll(
+      keepBlockedApps(
+        keepMacroLinks(data.presets, current, kept),
+        current,
+        blockerPlatform,
+      ),
+    );
     if (mounted) _snack('Backup restored');
   });
 

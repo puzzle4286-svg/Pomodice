@@ -8,12 +8,14 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../app/settings.dart';
 import '../models/preset.dart';
 import '../models/macro.dart';
 import '../platform/alerts.dart';
+import '../platform/app_blocker.dart';
 import '../platform/curbox.dart';
 import '../platform/discord.dart';
 import '../platform/macros.dart';
@@ -422,6 +424,7 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
   /// "New phase" mode while the app isn't on screen.
   void _sync({bool newPhase = false}) {
     _updateDiscord();
+    _updateBlocked();
     final r = _run;
     onState?.call(r == null || r.finished ? null : r);
     if (r == null || r.finished) {
@@ -460,6 +463,25 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
+  /// This device's apps blocked now (ids), as last sent.
+  Set<String> _blocked = const {};
+
+  /// Blocks the current phase's apps and its groups' (paused too), or
+  /// none when no timer runs. Only changes are sent.
+  void _updateBlocked() {
+    final platform = blockerPlatform;
+    if (platform == null) return;
+    final r = _run;
+    final now = {
+      if (r != null)
+        for (final a in r.blockedApps)
+          if (a.platform == platform) a.id,
+    };
+    if (setEquals(now, _blocked)) return;
+    _blocked = now;
+    blocker.setBlocked(now);
+  }
+
   /// Shows the current phase on Discord (paused: without an end), or
   /// clears it when no timer runs; disconnects when the setting is off.
   /// Unchanged states are not sent again.
@@ -485,6 +507,7 @@ class RunController extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     settings.removeListener(_updateDiscord);
     if (_discordOn) discord.close();
+    if (_blocked.isNotEmpty) blocker.setBlocked(const {});
     _ticker?.cancel();
     super.dispose();
   }

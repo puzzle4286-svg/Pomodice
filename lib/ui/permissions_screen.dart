@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 
 import '../platform/alerts.dart';
+import '../platform/app_blocker.dart';
 import 'home_screen.dart' show contentMaxWidth;
 
 class _Permission {
@@ -46,6 +47,16 @@ const _permissions = [
     request: requestBatteryUnrestricted,
   ),
   _Permission(
+    key: 'appBlocking',
+    icon: Icons.block,
+    title: 'App blocking',
+    why:
+        'Closes the apps a phase blocks while it runs (an accessibility '
+        'service that only sees which app is open). If Android says it is '
+        'restricted, allow restricted settings in Pomodice\'s App info first.',
+    request: _openAccessibility,
+  ),
+  _Permission(
     key: 'background',
     icon: Icons.layers_outlined,
     title: 'Run in the background',
@@ -64,6 +75,8 @@ const _permissions = [
     why: 'Buzzes when a phase starts or ends.',
   ),
 ];
+
+Future<void> _openAccessibility() => blocker.setUp();
 
 class PermissionsScreen extends StatefulWidget {
   const PermissionsScreen({super.key});

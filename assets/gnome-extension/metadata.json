@@ -1,0 +1,8 @@
+{
+  "uuid": "pomodice-blocker@puzzle4286svg.github.io",
+  "name": "Pomodice app blocking",
+  "description": "Minimizes the apps a running Pomodice phase blocks. Pomodice installs it; it does nothing on its own.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51", "52"],
+  "url": "https://github.com/puzzle4286-svg/Pomodice",
+  "version": 1
+}

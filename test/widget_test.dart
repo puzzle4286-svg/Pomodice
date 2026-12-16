@@ -772,6 +772,7 @@ void main() {
           ? {
               'notifications': false,
               'battery': true,
+              'appBlocking': true,
               'vibrate': true,
               'background': true,
               'wakeLock': true,

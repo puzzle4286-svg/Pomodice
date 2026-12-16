@@ -8,6 +8,7 @@ import '../models/preset.dart';
 import '../util/format.dart';
 import '../app/app.dart';
 import '../app/settings.dart';
+import 'blocked_apps_screen.dart';
 import 'dice_editor.dart';
 import 'expandable_wrap.dart';
 import 'layout.dart';
@@ -24,10 +25,15 @@ Future<PhaseSheetResult?> showPhaseEditor(
   Phase? initial,
   required Color color,
   required bool hasPrevious,
+  List<InheritedBlock> inheritedBlocks = const [],
 }) => Navigator.of(context).push<PhaseSheetResult>(
   MaterialPageRoute(
-    builder: (_) =>
-        _PhaseSheet(initial: initial, color: color, hasPrevious: hasPrevious),
+    builder: (_) => _PhaseSheet(
+      initial: initial,
+      color: color,
+      hasPrevious: hasPrevious,
+      inheritedBlocks: inheritedBlocks,
+    ),
   ),
 );
 
@@ -36,11 +42,15 @@ class _PhaseSheet extends StatefulWidget {
     this.initial,
     required this.color,
     required this.hasPrevious,
+    this.inheritedBlocks = const [],
   });
 
   final Phase? initial;
   final Color color;
   final bool hasPrevious;
+
+  /// Apps the groups around this phase block.
+  final List<InheritedBlock> inheritedBlocks;
 
   @override
   State<_PhaseSheet> createState() => _PhaseSheetState();
@@ -59,6 +69,9 @@ class _PhaseSheetState extends State<_PhaseSheet> {
   /// Macro ids fired at the start and at the end.
   late List<String> _startMacros = [...?widget.initial?.startMacros];
   late List<String> _endMacros = [...?widget.initial?.endMacros];
+
+  /// Apps blocked while it runs (every device's).
+  late List<BlockedApp> _blockedApps = [...?widget.initial?.blockedApps];
 
   // Fixed draft.
   late final int _fixedStart = switch (widget.initial) {
@@ -131,6 +144,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
             vibration: _vibration,
             startMacros: _startMacros,
             endMacros: _endMacros,
+            blockedApps: _blockedApps,
             seconds: s,
           ),
           null,
@@ -146,6 +160,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
             vibration: _vibration,
             startMacros: _startMacros,
             endMacros: _endMacros,
+            blockedApps: _blockedApps,
             dice: _randomDice,
             unit: _unit,
           ),
@@ -163,6 +178,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
               vibration: _vibration,
               startMacros: _startMacros,
               endMacros: _endMacros,
+              blockedApps: _blockedApps,
               random: true,
               dice: _mulDice,
               factor: _factorValue ?? 2,
@@ -179,6 +195,7 @@ class _PhaseSheetState extends State<_PhaseSheet> {
             vibration: _vibration,
             startMacros: _startMacros,
             endMacros: _endMacros,
+            blockedApps: _blockedApps,
             random: false,
             factor: f,
             dice: _mulDice,
@@ -270,6 +287,11 @@ class _PhaseSheetState extends State<_PhaseSheet> {
       _vibrationTile(),
       _macroTile(atEnd: false),
       _macroTile(atEnd: true),
+      BlockedAppsTile(
+        selected: _blockedApps,
+        inherited: widget.inheritedBlocks,
+        onChanged: (v) => setState(() => _blockedApps = v),
+      ),
       if (editing) ...[
         const SizedBox(height: 24),
         TextButton.icon(

@@ -9,4 +9,6 @@
     <string name="start_widget_missing">Choose a timer</string>
     <string name="start_widget_choose">Which timer?</string>
     <string name="start_widget_none">No timers yet. Open Pomodice to create one.</string>
+    <string name="blocker_service_label">Pomodice app blocking</string>
+    <string name="blocker_service_description">Closes the apps you block in a phase while that phase runs. Pomodice only looks at which app is on screen. Nothing leaves this device.</string>
 </resources>

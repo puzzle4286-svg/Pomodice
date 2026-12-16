@@ -62,6 +62,7 @@ object PomodiceEngine {
         val messenger = engine.dartExecutor.binaryMessenger
         AppIcon.register(app, messenger)
         CurboxFocus.register(app, messenger)
+        AppBlocker.register(app, messenger)
         widgetChannel = MethodChannel(messenger, "pomodice/widget").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {

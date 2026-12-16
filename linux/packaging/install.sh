@@ -29,6 +29,12 @@ refresh_menus() {
 if [[ "${1:-}" == "--uninstall" ]]; then
   rm -rf "$DEST" "$DESKTOP" "$ICON"
   [[ -L "$BIN/pomodice" ]] && rm -f "$BIN/pomodice"
+  # App blocking's GNOME extension, if Pomodice installed it.
+  blocker=pomodice-blocker@puzzle4286svg.github.io
+  if [[ -d "$DATA/gnome-shell/extensions/$blocker" ]]; then
+    gnome-extensions disable "$blocker" 2>/dev/null || true
+    rm -rf "$DATA/gnome-shell/extensions/$blocker"
+  fi
   refresh_menus
   echo "Pomodice removed. Your timers and settings are still in $DATA/$APP_ID."
   exit 0

@@ -8,6 +8,7 @@ import 'app/app.dart';
 import 'app/settings.dart';
 import 'data/preset_store.dart';
 import 'engine/run_controller.dart';
+import 'platform/app_blocker.dart';
 import 'platform/app_icon.dart';
 import 'platform/home_widget.dart';
 import 'platform/updater.dart';
@@ -26,6 +27,7 @@ Future<void> main() async {
     appIconService = linux;
     syncAppIconWithStyle(settings, () => settings.style.name);
   }
+  if (blocker is LinuxBlocker) LinuxBlocker.updateInstalled();
   final runs = RunController(settings);
   runApp(PomodiceApp(settings: settings, store: store, runs: runs));
   setUpHomeWidget(store, runs);

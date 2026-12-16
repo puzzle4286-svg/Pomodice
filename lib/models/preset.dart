@@ -183,6 +183,57 @@ enum AlertVibration {
   }
 }
 
+/// An app closed (phone) or minimized (computer) while a phase runs.
+/// Ids belong to one kind of device ([platform]): a package name on
+/// Android, a desktop file id (without ".desktop") on Linux. The other
+/// devices' apps are kept, so backups carry them, but only this device's
+/// are shown and blocked.
+class BlockedApp {
+  const BlockedApp({
+    required this.platform,
+    required this.id,
+    required this.name,
+  });
+
+  /// "android" or "linux".
+  final String platform;
+  final String id;
+
+  /// What the app is called, so it can be listed on other devices too.
+  final String name;
+
+  Map<String, dynamic> toJson() => {
+    'platform': platform,
+    'id': id,
+    'name': name,
+  };
+
+  static BlockedApp? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final platform = j['platform'];
+    final id = j['id'];
+    if (platform is! String || id is! String || id.isEmpty) return null;
+    final name = j['name'];
+    return BlockedApp(
+      platform: platform,
+      id: id,
+      name: name is String && name.isNotEmpty ? name : id,
+    );
+  }
+
+  static List<BlockedApp> listFromJson(Object? v) => [
+    if (v is List)
+      for (final e in v) ?BlockedApp.fromJson(e),
+  ];
+
+  @override
+  bool operator ==(Object other) =>
+      other is BlockedApp && other.platform == platform && other.id == id;
+
+  @override
+  int get hashCode => Object.hash(platform, id);
+}
+
 /// One item in a timer's (or a group's) list: a [Phase] or a
 /// [PhaseGroup].
 sealed class TimerStep {
@@ -237,31 +288,47 @@ bool hasEndlessGroup(List<TimerStep> steps) => steps.any(
 /// repeats them endlessly, so nothing after the group runs. Groups can hold
 /// groups.
 class PhaseGroup extends TimerStep {
-  const PhaseGroup({this.label = '', this.repeat = 2, this.steps = const []});
+  const PhaseGroup({
+    this.label = '',
+    this.repeat = 2,
+    this.steps = const [],
+    this.blockedApps = const [],
+  });
 
   @override
   final String label;
   final int repeat;
   final List<TimerStep> steps;
 
-  PhaseGroup copyWith({String? label, int? repeat, List<TimerStep>? steps}) =>
-      PhaseGroup(
-        label: label ?? this.label,
-        repeat: repeat ?? this.repeat,
-        steps: steps ?? this.steps,
-      );
+  /// Apps blocked during every phase inside, at any depth.
+  final List<BlockedApp> blockedApps;
+
+  PhaseGroup copyWith({
+    String? label,
+    int? repeat,
+    List<TimerStep>? steps,
+    List<BlockedApp>? blockedApps,
+  }) => PhaseGroup(
+    label: label ?? this.label,
+    repeat: repeat ?? this.repeat,
+    steps: steps ?? this.steps,
+    blockedApps: blockedApps ?? this.blockedApps,
+  );
 
   @override
   Map<String, dynamic> toJson() => {
     'kind': 'group',
     'label': label,
     'repeat': repeat,
+    if (blockedApps.isNotEmpty)
+      'blockedApps': [for (final a in blockedApps) a.toJson()],
     'steps': [for (final s in steps) s.toJson()],
   };
 
   factory PhaseGroup.fromJson(Map<String, dynamic> j) => PhaseGroup(
     label: j['label'] as String? ?? '',
     repeat: max(0, (j['repeat'] as num?)?.toInt() ?? 1),
+    blockedApps: BlockedApp.listFromJson(j['blockedApps']),
     steps: [
       for (final s in (j['steps'] as List? ?? const []))
         TimerStep.fromJson(Map<String, dynamic>.from(s as Map)),
@@ -277,10 +344,14 @@ sealed class Phase extends TimerStep {
     this.vibration,
     this.startMacros = const [],
     this.endMacros = const [],
+    this.blockedApps = const [],
   });
 
   @override
   final String label;
+
+  /// Apps blocked while this phase runs. Groups it is in add theirs.
+  final List<BlockedApp> blockedApps;
 
   /// Id of the sound when this phase ends: a built-in [AlertSound] name or
   /// a custom sound's id. Null, or an id that no longer exists, uses the
@@ -303,35 +374,53 @@ sealed class Phase extends TimerStep {
   Phase withMacros({
     required List<String> startMacros,
     required List<String> endMacros,
-  }) => switch (this) {
-    final FixedPhase p => FixedPhase(
-      label: p.label,
-      sound: p.sound,
-      vibration: p.vibration,
-      startMacros: startMacros,
-      endMacros: endMacros,
-      seconds: p.seconds,
-    ),
-    final RandomPhase p => RandomPhase(
-      label: p.label,
-      sound: p.sound,
-      vibration: p.vibration,
-      startMacros: startMacros,
-      endMacros: endMacros,
-      dice: p.dice,
-      unit: p.unit,
-    ),
-    final MultiplyPhase p => MultiplyPhase(
-      label: p.label,
-      sound: p.sound,
-      vibration: p.vibration,
-      startMacros: startMacros,
-      endMacros: endMacros,
-      random: p.random,
-      factor: p.factor,
-      dice: p.dice,
-    ),
-  };
+  }) => _copy(startMacros: startMacros, endMacros: endMacros);
+
+  /// The same phase with other blocked apps.
+  Phase withBlockedApps(List<BlockedApp> blockedApps) =>
+      _copy(blockedApps: blockedApps);
+
+  Phase _copy({
+    List<String>? startMacros,
+    List<String>? endMacros,
+    List<BlockedApp>? blockedApps,
+  }) {
+    final start = startMacros ?? this.startMacros;
+    final end = endMacros ?? this.endMacros;
+    final blocked = blockedApps ?? this.blockedApps;
+    return switch (this) {
+      final FixedPhase p => FixedPhase(
+        label: p.label,
+        sound: p.sound,
+        vibration: p.vibration,
+        startMacros: start,
+        endMacros: end,
+        blockedApps: blocked,
+        seconds: p.seconds,
+      ),
+      final RandomPhase p => RandomPhase(
+        label: p.label,
+        sound: p.sound,
+        vibration: p.vibration,
+        startMacros: start,
+        endMacros: end,
+        blockedApps: blocked,
+        dice: p.dice,
+        unit: p.unit,
+      ),
+      final MultiplyPhase p => MultiplyPhase(
+        label: p.label,
+        sound: p.sound,
+        vibration: p.vibration,
+        startMacros: start,
+        endMacros: end,
+        blockedApps: blocked,
+        random: p.random,
+        factor: p.factor,
+        dice: p.dice,
+      ),
+    };
+  }
 
   /// Fields every phase type saves.
   Map<String, dynamic> get _common => {
@@ -340,6 +429,8 @@ sealed class Phase extends TimerStep {
     'vibration': ?vibration,
     if (startMacros.isNotEmpty) 'startMacros': startMacros,
     if (endMacros.isNotEmpty) 'endMacros': endMacros,
+    if (blockedApps.isNotEmpty)
+      'blockedApps': [for (final a in blockedApps) a.toJson()],
   };
 
   static List<String> _ids(Object? v) => [
@@ -358,6 +449,7 @@ sealed class Phase extends TimerStep {
       if (j['macro'] case final String old) old,
     ];
     final endMacros = _ids(j['endMacros']);
+    final blockedApps = BlockedApp.listFromJson(j['blockedApps']);
     return switch (j['kind']) {
       'random' => RandomPhase(
         label: label,
@@ -365,6 +457,7 @@ sealed class Phase extends TimerStep {
         vibration: vibration,
         startMacros: startMacros,
         endMacros: endMacros,
+        blockedApps: blockedApps,
         dice: DiceExpr.fromJson(Map<String, dynamic>.from(j['dice'] as Map)),
         unit: TimeUnit.byName(j['unit'] as String?),
       ),
@@ -374,6 +467,7 @@ sealed class Phase extends TimerStep {
         vibration: vibration,
         startMacros: startMacros,
         endMacros: endMacros,
+        blockedApps: blockedApps,
         random: j['random'] as bool? ?? false,
         factor: (j['factor'] as num?)?.toDouble() ?? 2,
         dice: j['dice'] == null
@@ -386,6 +480,7 @@ sealed class Phase extends TimerStep {
         vibration: vibration,
         startMacros: startMacros,
         endMacros: endMacros,
+        blockedApps: blockedApps,
         seconds: (j['seconds'] as num?)?.toInt() ?? 300,
       ),
     };
@@ -400,6 +495,7 @@ class FixedPhase extends Phase {
     super.vibration,
     super.startMacros,
     super.endMacros,
+    super.blockedApps,
     this.seconds = 300,
   });
 
@@ -424,6 +520,7 @@ class RandomPhase extends Phase {
     super.vibration,
     super.startMacros,
     super.endMacros,
+    super.blockedApps,
     this.dice = const DiceExpr(),
     this.unit = TimeUnit.minutes,
   });
@@ -452,6 +549,7 @@ class MultiplyPhase extends Phase {
     super.vibration,
     super.startMacros,
     super.endMacros,
+    super.blockedApps,
     this.random = false,
     this.factor = 2,
     this.dice = const DiceExpr(terms: [DiceTerm(count: 1, min: 1, max: 12)]),

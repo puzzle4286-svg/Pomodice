@@ -11,6 +11,7 @@ import '../models/dice.dart';
 import '../models/preset.dart';
 import '../util/format.dart';
 import 'home_screen.dart' show contentMaxWidth, phaseIcon;
+import 'blocked_apps_screen.dart';
 import 'layout.dart';
 import 'phase_sheet.dart';
 import 'swipe_actions.dart';
@@ -206,6 +207,27 @@ mixin StepListEditing<T extends StatefulWidget> on State<T> {
   /// This page's own group's name when it is endless.
   String? get endlessSelf => null;
 
+  /// Apps blocked by the groups around this list (this page's own group
+  /// included): every step in it is blocked from them too.
+  List<InheritedBlock> get blockedOutside => const [];
+
+  /// Apps blocked around the step at [path] (null: a new step at the
+  /// end of this list): this list's, plus those of the groups in this
+  /// list that hold it.
+  List<InheritedBlock> _blockedAround(List<int>? path) {
+    final out = [...blockedOutside];
+    if (path == null) return out;
+    var list = steps;
+    for (final i in path.take(path.length - 1)) {
+      final g = list[i] as PhaseGroup;
+      out.addAll([
+        for (final a in g.blockedApps) (group: groupName(g), app: a),
+      ]);
+      list = g.steps;
+    }
+    return out;
+  }
+
   /// The endless groups in [list] and inside its groups, leaving out
   /// [skip] and everything in it.
   static List<String> _endlessIn(List<TimerStep> list, [TimerStep? skip]) => [
@@ -298,6 +320,7 @@ mixin StepListEditing<T extends StatefulWidget> on State<T> {
       hasPrevious: path == null
           ? !startsTimer || steps.isNotEmpty
           : !_first(path),
+      inheritedBlocks: _blockedAround(path),
     );
     if (r == null) return;
     if (r.delete) {
@@ -322,6 +345,7 @@ mixin StepListEditing<T extends StatefulWidget> on State<T> {
           startsTimer: path == null
               ? startsTimer && steps.isEmpty
               : _first(path),
+          inheritedBlocks: _blockedAround(path),
         ),
       ),
     );
@@ -626,9 +650,13 @@ class GroupEditorScreen extends StatefulWidget {
     required this.color,
     required this.startsTimer,
     this.endlessOutside = const [],
+    this.inheritedBlocks = const [],
   });
 
   final PhaseGroup? initial;
+
+  /// Apps the groups around this one block.
+  final List<InheritedBlock> inheritedBlocks;
 
   /// Names of the endless groups elsewhere in the timer.
   final List<String> endlessOutside;
@@ -644,6 +672,7 @@ class _GroupEditorScreenState extends State<GroupEditorScreen>
   late final _name = TextEditingController(text: widget.initial?.label ?? '');
   late int _repeat = widget.initial?.repeat ?? 2;
   late final List<TimerStep> _steps = [...?widget.initial?.steps];
+  late List<BlockedApp> _blockedApps = [...?widget.initial?.blockedApps];
   bool _dirty = false;
 
   @override
@@ -659,9 +688,19 @@ class _GroupEditorScreenState extends State<GroupEditorScreen>
   @override
   String? get endlessSelf =>
       _repeat == 0 ? groupName(PhaseGroup(label: _name.text.trim())) : null;
+  @override
+  List<InheritedBlock> get blockedOutside => [
+    ...widget.inheritedBlocks,
+    for (final a in _blockedApps)
+      (group: groupName(PhaseGroup(label: _name.text.trim())), app: a),
+  ];
 
-  PhaseGroup _group() =>
-      PhaseGroup(label: _name.text.trim(), repeat: _repeat, steps: [..._steps]);
+  PhaseGroup _group() => PhaseGroup(
+    label: _name.text.trim(),
+    repeat: _repeat,
+    steps: [..._steps],
+    blockedApps: _blockedApps,
+  );
 
   // On its own: a leading Multiply in a later round uses this group's
   // last phase, as it does when the timer runs.
@@ -741,6 +780,12 @@ class _GroupEditorScreenState extends State<GroupEditorScreen>
             ],
           ),
         endlessHint(context, endlessOthers),
+        BlockedAppsTile(
+          group: true,
+          selected: _blockedApps,
+          inherited: widget.inheritedBlocks,
+          onChanged: (v) => touch(() => _blockedApps = v),
+        ),
       ],
     );
     final heading = Column(
