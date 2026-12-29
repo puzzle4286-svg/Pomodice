@@ -61,3 +61,7 @@ sudo apt install libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 | `lib/data/preset_store.dart` | Saved presets |
 | `lib/ui/` | Home, editor, phase sheet, dice editor, timer, settings |
 | `lib/app/theme/house_theme.dart` | Copied from the UI guide |
+
+## License
+
+GPL-3.0-or-later. Free to use, study, change and share, and it stays free. See [LICENSE](LICENSE).
